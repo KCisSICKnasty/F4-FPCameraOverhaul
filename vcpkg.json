@@ -1,0 +1,17 @@
+{
+  "name": "fpcameraoverhaul",
+  "version-string": "1.0.0",
+  "description": "First-person camera settle and firearm motion for Fallout 4",
+  "license": "MIT",
+  "dependencies": [
+    "boost-stl-interfaces",
+    "boost-iostreams",
+    "boost-iterator",
+    "boost-predef",
+    "fmt",
+    "frozen",
+    "rsm-mmio",
+    "spdlog",
+    "xbyak"
+  ]
+}
