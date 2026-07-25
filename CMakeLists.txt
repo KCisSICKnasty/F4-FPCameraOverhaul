@@ -1,3 +1,8 @@
+# NOTE: Multi-runtime (OG / NG / AE) builds use xmake + Dear-Modding
+# CommonLibF4 (see xmake.lua and lib/commonlibf4). This CMakeLists.txt is
+# retained only as historical reference for the old single-runtime layout
+# and is not the supported build path.
+
 cmake_minimum_required(VERSION 3.21)
 
 macro(set_from_environment VARIABLE)

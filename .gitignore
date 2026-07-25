@@ -3,12 +3,17 @@
 /Compile/
 /dist/
 /out/
+/.xmake/
+/build.xmake/
 
-# Visual Studio / CMake local
+# Visual Studio / CMake / xmake local
 .vs/
 *.user
 CMakeUserPresets.json
 CMakeSettings.json
+*.sln
+*.vcxproj*
+.vscode/
 
 # vcpkg
 vcpkg_installed/

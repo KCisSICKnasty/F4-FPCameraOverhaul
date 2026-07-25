@@ -9,7 +9,6 @@ namespace CameraSettle
 		constexpr float PI = 3.14159265358979323846f;
 		constexpr float DEG_TO_RAD = PI / 180.0f;
 		constexpr float MAX_SUBSTEP = 1.0f / 60.0f;
-		constexpr std::uint32_t WEAPON_FLAG_AUTOMATIC = 0x00008000;
 
 		thread_local std::mt19937 g_rng{ std::random_device{}() };
 
@@ -58,20 +57,8 @@ namespace CameraSettle
 			return result;
 		}
 
-		RE::NiPoint3 operator+(const RE::NiPoint3& a_lhs, const RE::NiPoint3& a_rhs)
-		{
-			return { a_lhs.x + a_rhs.x, a_lhs.y + a_rhs.y, a_lhs.z + a_rhs.z };
-		}
-
-		RE::NiPoint3 operator-(const RE::NiPoint3& a_lhs, const RE::NiPoint3& a_rhs)
-		{
-			return { a_lhs.x - a_rhs.x, a_lhs.y - a_rhs.y, a_lhs.z - a_rhs.z };
-		}
-
-		RE::NiPoint3 operator*(const RE::NiPoint3& a_lhs, float a_rhs)
-		{
-			return { a_lhs.x * a_rhs, a_lhs.y * a_rhs, a_lhs.z * a_rhs };
-		}
+		// NiPoint3 +/-/* are provided by Dear-Modding CommonLibF4; do not
+		// redefine free operators here (they become ambiguous with the members).
 
 		RE::NiPoint3 ClampVector(const RE::NiPoint3& a_vec, float a_max)
 		{
@@ -98,26 +85,26 @@ namespace CameraSettle
 			const float sz = std::sin(a_roll);
 
 			RE::NiMatrix3 result;
-			result.entry[0].pt[0] = cy * cz;
-			result.entry[0].pt[1] = -cy * sz;
-			result.entry[0].pt[2] = sy;
-			result.entry[0].pt[3] = 0.0f;
-			result.entry[1].pt[0] = sx * sy * cz + cx * sz;
-			result.entry[1].pt[1] = -sx * sy * sz + cx * cz;
-			result.entry[1].pt[2] = -sx * cy;
-			result.entry[1].pt[3] = 0.0f;
-			result.entry[2].pt[0] = -cx * sy * cz + sx * sz;
-			result.entry[2].pt[1] = cx * sy * sz + sx * cz;
-			result.entry[2].pt[2] = cx * cy;
-			result.entry[2].pt[3] = 0.0f;
+			result.entry[0][0] = cy * cz;
+			result.entry[0][1] = -cy * sz;
+			result.entry[0][2] = sy;
+			result.entry[0][3] = 0.0f;
+			result.entry[1][0] = sx * sy * cz + cx * sz;
+			result.entry[1][1] = -sx * sy * sz + cx * cz;
+			result.entry[1][2] = -sx * cy;
+			result.entry[1][3] = 0.0f;
+			result.entry[2][0] = -cx * sy * cz + sx * sz;
+			result.entry[2][1] = cx * sy * sz + sx * cz;
+			result.entry[2][2] = cx * cy;
+			result.entry[2][3] = 0.0f;
 			return result;
 		}
 
 		RE::NiPoint3 MatrixToEulerDegrees(const RE::NiMatrix3& a_matrix)
 		{
-			const float yaw = std::asin(std::clamp(a_matrix.entry[0].pt[2], -1.0f, 1.0f));
-			const float pitch = std::atan2(-a_matrix.entry[1].pt[2], a_matrix.entry[2].pt[2]);
-			const float roll = std::atan2(-a_matrix.entry[0].pt[1], a_matrix.entry[0].pt[0]);
+			const float yaw = std::asin(std::clamp(a_matrix.entry[0][2], -1.0f, 1.0f));
+			const float pitch = std::atan2(-a_matrix.entry[1][2], a_matrix.entry[2][2]);
+			const float roll = std::atan2(-a_matrix.entry[0][1], a_matrix.entry[0][0]);
 			return {
 				pitch / DEG_TO_RAD,
 				roll / DEG_TO_RAD,
@@ -130,9 +117,9 @@ namespace CameraSettle
 			RE::NiMatrix3 result;
 			for (int r = 0; r < 3; ++r) {
 				for (int c = 0; c < 3; ++c) {
-					result.entry[r].pt[c] = a_matrix.entry[c].pt[r];
+					result.entry[r][c] = a_matrix.entry[c][r];
 				}
-				result.entry[r].pt[3] = 0.0f;
+				result.entry[r][3] = 0.0f;
 			}
 			return result;
 		}
@@ -140,9 +127,9 @@ namespace CameraSettle
 		RE::NiPoint3 MatMulPoint(const RE::NiMatrix3& m, const RE::NiPoint3& p)
 		{
 			return {
-				m.entry[0].pt[0] * p.x + m.entry[0].pt[1] * p.y + m.entry[0].pt[2] * p.z,
-				m.entry[1].pt[0] * p.x + m.entry[1].pt[1] * p.y + m.entry[1].pt[2] * p.z,
-				m.entry[2].pt[0] * p.x + m.entry[2].pt[1] * p.y + m.entry[2].pt[2] * p.z
+				m.entry[0][0] * p.x + m.entry[0][1] * p.y + m.entry[0][2] * p.z,
+				m.entry[1][0] * p.x + m.entry[1][1] * p.y + m.entry[1][2] * p.z,
+				m.entry[2][0] * p.x + m.entry[2][1] * p.y + m.entry[2][2] * p.z
 			};
 		}
 
@@ -151,12 +138,12 @@ namespace CameraSettle
 			RE::NiMatrix3 result;
 			for (int r = 0; r < 3; ++r) {
 				for (int c = 0; c < 3; ++c) {
-					result.entry[r].pt[c] =
-						a_lhs.entry[r].pt[0] * a_rhs.entry[0].pt[c] +
-						a_lhs.entry[r].pt[1] * a_rhs.entry[1].pt[c] +
-						a_lhs.entry[r].pt[2] * a_rhs.entry[2].pt[c];
+					result.entry[r][c] =
+						a_lhs.entry[r][0] * a_rhs.entry[0][c] +
+						a_lhs.entry[r][1] * a_rhs.entry[1][c] +
+						a_lhs.entry[r][2] * a_rhs.entry[2][c];
 				}
-				result.entry[r].pt[3] = 0.0f;
+				result.entry[r][3] = 0.0f;
 			}
 			return result;
 		}
@@ -268,7 +255,7 @@ namespace CameraSettle
 		const RE::BSAnimationGraphEvent& a_event,
 		RE::BSTEventSource<RE::BSAnimationGraphEvent>*)
 	{
-		const auto& name = a_event.animEvent;
+		const auto& name = a_event.tag;
 		auto* settings = Settings::GetSingleton();
 		const bool trace = settings && settings->debugLogging;
 
@@ -289,7 +276,7 @@ namespace CameraSettle
 			if (it == lastTraceLog.end() ||
 				std::chrono::duration_cast<std::chrono::seconds>(now - it->second).count() >= 5) {
 				lastTraceLog[key] = now;
-				const char* arg = a_event.argument.c_str();
+				const char* arg = a_event.payload.c_str();
 				logger::info("[FPCameraOverhaul][AnimTrace] '{}'{}{}",
 					key,
 					(arg && *arg) ? " arg=" : "",
@@ -369,12 +356,10 @@ namespace CameraSettle
 
 	namespace HitCompatDetail
 	{
-		// Mirrors HeadshotsKillF4SE / GameDefinitions.h — NG starts at 1.10.980.
+		// Post-OG builds (NG and AE) share the NG HitData limb offset layout.
 		[[nodiscard]] inline bool IsNextGenBuild()
 		{
-			const auto ver = REL::Module::get().version();
-			return (ver[0] > 1) || (ver[0] == 1 && ver[1] > 10) ||
-				(ver[0] == 1 && ver[1] == 10 && ver[2] >= 980);
+			return !REX::FModule::IsRuntimeOG();
 		}
 
 		// HeadshotsKillF4SE does NOT trust TESHitEvent::hasHitData (OG/NG mismatch).
@@ -489,11 +474,10 @@ namespace CameraSettle
 		}
 	}  // namespace HitCompatDetail
 
-	std::uint32_t HitEventSink::GetDamageLimb(const char* a_hitData)
+	std::uint32_t HitEventSink::GetDamageLimb(const std::uint8_t* a_hitData)
 	{
-		const auto* bytes = reinterpret_cast<const std::uint8_t*>(a_hitData);
 		const std::size_t offset = HitCompatDetail::IsNextGenBuild() ? 0xD4 : 0xD0;
-		return *reinterpret_cast<const std::uint32_t*>(bytes + offset);
+		return *reinterpret_cast<const std::uint32_t*>(a_hitData + offset);
 	}
 
 	bool HitEventSink::IsHeadLimb(std::uint32_t a_limb)
@@ -506,19 +490,20 @@ namespace CameraSettle
 		RE::BSTEventSource<RE::TESHitEvent>*)
 	{
 		auto* player = RE::PlayerCharacter::GetSingleton();
-		if (!player || !a_event.victim || a_event.victim != static_cast<RE::TESObjectREFR*>(player)) {
+		auto* target = a_event.target.get();
+		if (!player || !target || target != static_cast<RE::TESObjectREFR*>(player)) {
 			return RE::BSEventNotifyControl::kContinue;
 		}
 
 		hitThisFrame.store(true, std::memory_order_relaxed);
 
-		const auto* hdBytes = reinterpret_cast<const std::uint8_t*>(a_event.hitData);
+		const auto* hdBytes = reinterpret_cast<const std::uint8_t*>(&a_event.hitData);
 		const bool populated = HitCompatDetail::HitDataPopulated(hdBytes);
 
 		bool headshot = false;
 		std::uint32_t limb = 0xFFFFFFFFu;
 		if (populated) {
-			limb = GetDamageLimb(a_event.hitData);
+			limb = GetDamageLimb(hdBytes);
 			headshot = IsHeadLimb(limb);
 		} else {
 			// Projectile / HitData quirks (HeadshotsKillF4SE): sparse HitData —
@@ -526,9 +511,9 @@ namespace CameraSettle
 			// / melee noise that would false-positive with crosshair on head.
 			const auto flags = *reinterpret_cast<const std::uint32_t*>(hdBytes + 0xC4);
 			if ((flags & (HitCompatDetail::kBash | HitCompatDetail::kMelee)) == 0 &&
-				HitCompatDetail::HasPlausibleImpactForAimFallback(hdBytes, a_event.projFormID)) {
-				auto* victim = static_cast<RE::Actor*>(a_event.victim);
-				auto* attacker = a_event.attacker ? a_event.attacker->As<RE::Actor>() : nullptr;
+				HitCompatDetail::HasPlausibleImpactForAimFallback(hdBytes, a_event.projectileFormID)) {
+				auto* victim = static_cast<RE::Actor*>(target);
+				auto* attacker = a_event.cause ? a_event.cause->As<RE::Actor>() : nullptr;
 				headshot = HitCompatDetail::DetectHeadshotFromAim(victim, attacker);
 			}
 		}
@@ -539,11 +524,11 @@ namespace CameraSettle
 
 		auto* settings = Settings::GetSingleton();
 		if (settings && settings->debugLogging) {
-			const char* mat = a_event.matName.c_str();
+			const char* mat = a_event.material.c_str();
 			logger::info("[FPCameraOverhaul][HitEvent] Player hit! attacker={:X} source={:08X} proj={:08X} mat='{}' limb={} headshot={} hitDataPopulated={}",
-				a_event.attacker ? a_event.attacker->GetFormID() : 0,
+				a_event.cause ? a_event.cause->GetFormID() : 0,
 				a_event.sourceFormID,
-				a_event.projFormID,
+				a_event.projectileFormID,
 				(mat && *mat) ? mat : "",
 				populated ? static_cast<int>(limb) : -1,
 				headshot,
@@ -553,26 +538,78 @@ namespace CameraSettle
 		return RE::BSEventNotifyControl::kContinue;
 	}
 
+	namespace PlayerAnimGraphHook
+	{
+		// PlayerCharacter inherits BSTEventSink<BSAnimationGraphEvent> at
+		// offset 0x38. ProcessEvent is vtable slot 1. Patching that slot
+		// observes every graph event without the OG-only
+		// GetEventSourcePointersFromGraph relocation (same approach as
+		// FPGunplayOverhaul / HaBCR).
+		using FnProcessEvent = RE::BSEventNotifyControl (*)(
+			void*, const RE::BSAnimationGraphEvent&,
+			RE::BSTEventSource<RE::BSAnimationGraphEvent>*);
+
+		static FnProcessEvent s_original = nullptr;
+		static bool s_installed = false;
+
+		static RE::BSEventNotifyControl HookedProcessEvent(
+			void* a_self,
+			const RE::BSAnimationGraphEvent& a_event,
+			RE::BSTEventSource<RE::BSAnimationGraphEvent>* a_source)
+		{
+			CameraSettleManager::GetSingleton()->HandleAnimationEvent(a_event, a_source);
+			return s_original ? s_original(a_self, a_event, a_source) :
+				RE::BSEventNotifyControl::kContinue;
+		}
+
+		static bool Install()
+		{
+			if (s_installed) {
+				return true;
+			}
+
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!player) {
+				logger::error("[FPCameraOverhaul] PlayerCharacter singleton is null; anim graph hook skipped");
+				return false;
+			}
+
+			auto* sink = reinterpret_cast<void*>(
+				reinterpret_cast<std::uintptr_t>(player) + 0x38);
+			const uintptr_t vtable = *reinterpret_cast<uintptr_t*>(sink);
+			const uintptr_t addr = vtable + 0x8;
+
+			std::memcpy(&s_original, reinterpret_cast<void*>(addr), sizeof(void*));
+
+			const uintptr_t hookAddr = reinterpret_cast<uintptr_t>(&HookedProcessEvent);
+			DWORD oldProtect = 0;
+			if (!::VirtualProtect(reinterpret_cast<void*>(addr), sizeof(void*),
+					PAGE_EXECUTE_READWRITE, &oldProtect)) {
+				logger::error("[FPCameraOverhaul] VirtualProtect failed for anim graph hook");
+				return false;
+			}
+			std::memcpy(reinterpret_cast<void*>(addr), &hookAddr, sizeof(void*));
+			::VirtualProtect(reinterpret_cast<void*>(addr), sizeof(void*), oldProtect, &oldProtect);
+
+			s_installed = true;
+			logger::info("[FPCameraOverhaul] Hooked player BSTEventSink<BSAnimationGraphEvent>::ProcessEvent "
+				"(vtable=0x{:X}, original=0x{:X})",
+				vtable, reinterpret_cast<uintptr_t>(s_original));
+			return true;
+		}
+	}
+
+	void CameraSettleManager::HandleAnimationEvent(
+		const RE::BSAnimationGraphEvent& a_event,
+		RE::BSTEventSource<RE::BSAnimationGraphEvent>* a_source)
+	{
+		animEventSink.ProcessEvent(a_event, a_source);
+	}
+
 	void CameraSettleManager::RegisterAnimEventSink()
 	{
-		if (animEventSink.registered) {
-			return;
-		}
-
-		auto* player = RE::PlayerCharacter::GetSingleton();
-		if (!player) {
-			return;
-		}
-
-		RE::BSScrapArray<RE::BSTEventSource<RE::BSAnimationGraphEvent>*> sources;
-		if (RE::BGSAnimationSystemUtils::GetEventSourcePointersFromGraph(player, sources)) {
-			for (auto* source : sources) {
-				if (source) {
-					source->RegisterSink(&animEventSink);
-				}
-			}
+		if (PlayerAnimGraphHook::Install()) {
 			animEventSink.registered = true;
-			logger::info("[FPCameraOverhaul] Registered animation event sink ({} sources)", sources.size());
 		}
 	}
 
@@ -581,14 +618,18 @@ namespace CameraSettle
 		if (hitEventSink.registered) {
 			return;
 		}
-		RE::HitEventRegistration::RegisterForHit(&hitEventSink);
-		hitEventSink.registered = true;
-		logger::info("[FPCameraOverhaul] Registered TESHitEvent sink (event-based hit detection)");
+		if (auto* source = RE::TESHitEvent::GetEventSource()) {
+			source->RegisterSink(&hitEventSink);
+			hitEventSink.registered = true;
+			logger::info("[FPCameraOverhaul] Registered TESHitEvent sink (event-based hit detection)");
+		} else {
+			logger::error("[FPCameraOverhaul] TESHitEvent::GetEventSource() returned null");
+		}
 	}
 
 	void CameraSettleManager::OnGameLoaded()
 	{
-		animEventSink.registered = false;
+		// Anim graph hook is a one-time vtable patch and survives graph rebuilds.
 		RegisterAnimEventSink();
 		RegisterHitEventSink();
 		vatsSuppressionActive = false;
@@ -642,7 +683,7 @@ namespace CameraSettle
 		if (a_player->currentProcess && a_player->currentProcess->middleHigh &&
 			a_player->currentProcess->middleHigh->charController) {
 			using HkStateType = RE::hknpCharacterState::hknpCharacterStateType;
-			const auto state = a_player->currentProcess->middleHigh->charController->context.currentState.get();
+			const auto state = a_player->currentProcess->middleHigh->charController->context.m_currentState;
 			return state == HkStateType::kJumping || state == HkStateType::kInAir;
 		}
 
@@ -707,7 +748,7 @@ namespace CameraSettle
 	{
 		auto* instanceData = GetEquippedWeaponInstanceData(a_player);
 		auto* weaponData = static_cast<RE::TESObjectWEAP::InstanceData*>(instanceData);
-		return weaponData && (weaponData->flags & WEAPON_FLAG_AUTOMATIC) != 0;
+		return weaponData && weaponData->flags.any(RE::WEAPON_FLAGS::kAutomatic);
 	}
 
 	WeaponClass CameraSettleManager::DetectWeaponClass(RE::PlayerCharacter* a_player) const
@@ -1988,66 +2029,63 @@ namespace CameraSettle
 
 	namespace
 	{
-		// Global time multiplier set by the `sgtm` console command. This raw
-		// engine global is resolved through the address library.
-		// ID 388442 — verified against CommonLibSSE's
-		// BSTimer::QGlobalTimeMultiplier and Open Animation Replacer.
+		// Global time multiplier set by the `sgtm` console command.
+		// CommonLib supplies the correct relocation for OG / NG / AE.
 		float GetGlobalTimeMult()
 		{
-			static REL::Relocation<float*> sgtmValue{ REL::ID(388442) };
-			float v = *sgtmValue;
+			float v = RE::BSTimer::QGlobalTimeMultiplier();
 			if (v <= 0.0f || v > 100.0f) v = 1.0f;
 			return v;
 		}
 
-		using RunActorUpdatesFn = void (*)(void*, float, bool);
-		REL::Relocation<std::uintptr_t> ptr_RunActorUpdates{ REL::ID(556439), 0x17 };
-		RunActorUpdatesFn RunActorUpdatesOrig{ nullptr };
+		std::atomic<int> g_updateHookCallCount{ 0 };
 
-		std::atomic<int> g_actorHookCallCount{ 0 };
-
-		void HookedActorUpdate(void* a_list, float a_delta, bool a_instant)
+		// PlayerCharacter::UpdateAnimation is vtable slot 0x9F on OG, NG,
+		// and AE. Replaces the old unpublished RunActorUpdates+0x17 call-site
+		// hook so one DLL works across all three Address Library databases.
+		struct PlayerUpdateAnimationHook
 		{
-			if (RunActorUpdatesOrig) {
-				RunActorUpdatesOrig(a_list, a_delta, a_instant);
+			static void Thunk(RE::PlayerCharacter* a_player, float a_delta)
+			{
+				Original(a_player, a_delta);
+
+				static auto lastClock = std::chrono::high_resolution_clock::now();
+				const auto now = std::chrono::high_resolution_clock::now();
+				float realDelta = std::chrono::duration<float>(now - lastClock).count();
+				lastClock = now;
+				realDelta = std::clamp(realDelta, 0.0001f, 0.1f);
+
+				const float gameDelta = realDelta * GetGlobalTimeMult();
+
+				const int callCount = g_updateHookCallCount.fetch_add(1, std::memory_order_relaxed) + 1;
+				if (callCount <= 5 || callCount % 600 == 0) {
+					logger::info("[FPCameraOverhaul] UpdateAnimation hook fired (call #{}, realDt={:.4f}, gameDt={:.4f}, sgtm={:.4f})",
+						callCount, realDelta, gameDelta, GetGlobalTimeMult());
+				}
+
+				CameraSettleManager::GetSingleton()->Update(gameDelta);
 			}
 
-			// The dt parameter at this hook site is always 0.
-			// We use a high-resolution wall-clock delta for frame-rate
-			// independence, then scale by the global time multiplier (sgtm)
-			// so springs, cooldowns, and procedural animations stay in sync
-			// with the game world during slow-motion.
-			static auto lastClock = std::chrono::high_resolution_clock::now();
-			auto now = std::chrono::high_resolution_clock::now();
-			float realDelta = std::chrono::duration<float>(now - lastClock).count();
-			lastClock = now;
-
-			realDelta = std::clamp(realDelta, 0.0001f, 0.1f);
-
-			const float gameDelta = realDelta * GetGlobalTimeMult();
-
-			const int callCount = g_actorHookCallCount.fetch_add(1, std::memory_order_relaxed) + 1;
-			if (callCount <= 5 || callCount % 600 == 0) {
-				logger::info("[FPCameraOverhaul] HookedActorUpdate fired (call #{}, realDt={:.4f}, gameDt={:.4f}, sgtm={:.4f})",
-					callCount, realDelta, gameDelta, GetGlobalTimeMult());
+			static void Install()
+			{
+				REL::Relocation<std::uintptr_t> vtable{ RE::VTABLE::PlayerCharacter[0] };
+				Original = vtable.write_vfunc(0x9F, Thunk);
 			}
 
-			CameraSettleManager::GetSingleton()->Update(gameDelta);
-		}
+			inline static REL::Relocation<decltype(Thunk)> Original;
+		};
 	}
 
 	void Install()
 	{
-		auto& trampoline = F4SE::GetTrampoline();
-		RunActorUpdatesOrig = reinterpret_cast<RunActorUpdatesFn>(
-			trampoline.write_call<5>(ptr_RunActorUpdates.address(), &HookedActorUpdate));
+		PlayerUpdateAnimationHook::Install();
 
 		auto* mgr = CameraSettleManager::GetSingleton();
 		mgr->RegisterAnimEventSink();
 		mgr->RegisterHitEventSink();
 
-		float initSgtm = GetGlobalTimeMult();
-		logger::info("[FPCameraOverhaul] Hooks installed: RunActorUpdates @ REL::ID(556439)+0x17 "
-					 "(FP-skeleton bone insertion mode)  sgtm={:.4f}", initSgtm);
+		const float initSgtm = GetGlobalTimeMult();
+		logger::info("[FPCameraOverhaul] Hooks installed: PlayerCharacter::UpdateAnimation vfunc 0x9F "
+			"(FP-skeleton bone insertion mode)  sgtm={:.4f}", initSgtm);
 	}
 }

@@ -12,21 +12,6 @@ namespace
 {
 	std::atomic<bool> g_pluginEnabled{ true };
 
-	void InitializeLogging()
-	{
-		auto path = F4SE::log::log_directory();
-		if (!path) {
-			F4SE::stl::report_and_fail("Failed to find F4SE log directory"sv);
-		}
-
-		*path /= std::format("{}.log"sv, Plugin::NAME);
-		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
-		auto log = std::make_shared<spdlog::logger>("global"s, std::move(sink));
-		log->set_level(spdlog::level::trace);
-		log->flush_on(spdlog::level::info);
-		spdlog::set_default_logger(std::move(log));
-	}
-
 	void MessageCallback(F4SE::MessagingInterface::Message* a_msg)
 	{
 		if (!a_msg || !g_pluginEnabled.load()) {
@@ -34,18 +19,25 @@ namespace
 		}
 
 		switch (a_msg->type) {
+		case F4SE::MessagingInterface::kPostLoad:
+			// Every F4SE plugin has returned from Load, so F4SE Menu Framework
+			// is available regardless of plugins.txt order.
+			Menu::Register();
+			break;
+
 		case F4SE::MessagingInterface::kGameDataReady:
 			logger::info("[FPCameraOverhaul] kGameDataReady - initializing");
 			Settings::GetSingleton()->Load();
 			CameraSettle::Install();
-			Menu::Register();
 			break;
+
 		case F4SE::MessagingInterface::kPostLoadGame:
 		case F4SE::MessagingInterface::kNewGame:
 			logger::info("[FPCameraOverhaul] Game loaded - refreshing state");
 			Settings::GetSingleton()->Load();
 			CameraSettle::CameraSettleManager::GetSingleton()->OnGameLoaded();
 			break;
+
 		default:
 			break;
 		}
@@ -71,11 +63,18 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(const F4SE::QueryInterface* a
 
 extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f4se)
 {
-	InitializeLogging();
-	logger::info("{} v{}.{}.{} loading", Plugin::NAME, Plugin::VERSION[0], Plugin::VERSION[1], Plugin::VERSION[2]);
+	F4SE::Init(a_f4se, {
+		.log = true,
+		.logName = Plugin::NAME.data(),
+		.trampoline = false,
+	});
 
-	F4SE::Init(a_f4se);
-	F4SE::AllocTrampoline(128);
+	logger::info("{} v{}.{}.{} loading", Plugin::NAME, Plugin::VERSION[0], Plugin::VERSION[1], Plugin::VERSION[2]);
+	logger::info(
+		"Runtime {} selected ({})",
+		a_f4se->RuntimeVersion().string(),
+		REX::FModule::IsRuntimeOG() ? "OG" :
+			REX::FModule::IsRuntimeNG() ? "NG" : "AE");
 
 	auto* messaging = F4SE::GetMessagingInterface();
 	if (!messaging || !messaging->RegisterListener(MessageCallback)) {
@@ -84,6 +83,6 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f
 		return false;
 	}
 
-	logger::info("[FPCameraOverhaul] Plugin loaded, waiting for kGameDataReady");
+	logger::info("[FPCameraOverhaul] Plugin loaded, waiting for kPostLoad / kGameDataReady");
 	return true;
 }

@@ -8,63 +8,6 @@
 #include <unordered_map>
 #include <string>
 
-namespace RE
-{
-	struct BSAnimationGraphEvent
-	{
-		TESObjectREFR* refr;
-		BSFixedString animEvent;
-		BSFixedString argument;
-	};
-
-	namespace BGSAnimationSystemUtils
-	{
-		inline bool GetEventSourcePointersFromGraph(
-			const TESObjectREFR* a_refr,
-			BSScrapArray<BSTEventSource<BSAnimationGraphEvent>*>& a_sourcesOut)
-		{
-			using func_t = decltype(&GetEventSourcePointersFromGraph);
-			REL::Relocation<func_t> func{ REL::ID(897074) };
-			return func(a_refr, a_sourcesOut);
-		}
-	}
-
-	// CommonLibF4 only forward-declares TESHitEvent; provide the full layout
-	// (PreNG variant, 0x108 bytes). We only need `victim` for player filtering.
-	class TESHitEvent
-	{
-	public:
-		char hitData[0xE0];
-		TESObjectREFR* victim;              // E0
-		TESObjectREFR* attacker;            // E8
-		BSFixedString matName;              // F0
-		std::uint32_t sourceFormID;         // F8
-		std::uint32_t projFormID;           // FC
-		bool hasHitData;                    // 100
-		char pad101[7];                     // 101
-	};
-	static_assert(sizeof(TESHitEvent) == 0x108);
-
-	// Free functions matching the engine's internal register/unregister for
-	// the global TESHitEvent dispatcher (same IDs as NAF / other F4SE plugins).
-	namespace HitEventRegistration
-	{
-		inline void RegisterForHit(BSTEventSink<TESHitEvent>* a_sink)
-		{
-			using func_t = decltype(&RegisterForHit);
-			REL::Relocation<func_t> func{ REL::ID(1240328) };
-			return func(a_sink);
-		}
-
-		inline void UnregisterForHit(BSTEventSink<TESHitEvent>* a_sink)
-		{
-			using func_t = decltype(&UnregisterForHit);
-			REL::Relocation<func_t> func{ REL::ID(973940) };
-			return func(a_sink);
-		}
-	}
-}
-
 namespace CameraSettle
 {
 	enum class WeaponClass
@@ -131,7 +74,7 @@ namespace CameraSettle
 		bool registered{ false };
 
 	private:
-		static std::uint32_t GetDamageLimb(const char* a_hitData);
+		static std::uint32_t GetDamageLimb(const std::uint8_t* a_hitData);
 		static bool IsHeadLimb(std::uint32_t a_limb);
 	};
 
@@ -172,6 +115,11 @@ namespace CameraSettle
 		void RegisterAnimEventSink();
 		void RegisterHitEventSink();
 		void FillDebugSnapshot(DebugSnapshot& a_snapshot) const;
+
+		// Called from the player BSTEventSink ProcessEvent vtable hook.
+		void HandleAnimationEvent(
+			const RE::BSAnimationGraphEvent& a_event,
+			RE::BSTEventSource<RE::BSAnimationGraphEvent>* a_source);
 
 	private:
 		CameraSettleManager() = default;
