@@ -1368,6 +1368,40 @@ namespace CameraSettle
 		}
 	}
 
+	namespace
+	{
+		// ---- Crouch-slide detection (FPGunplayOverhaul integration) ----
+		// FPGunplayOverhaul's crouch-slide feature adds the runtime keyword
+		// "AnimsCrouchSlideKeyword" to the player's TESNPC base form for the
+		// duration of the slide (it created the keyword for OAR conditions).
+		// We detect the slide the same way OAR does: by editor-ID string match
+		// against the NPC's keyword array. HasKeywordString walks the array and
+		// compares each keyword's stored formEditorID, so it works even though
+		// the keyword is created at runtime and never registered in the global
+		// editor-ID map (GetFormByEditorID could miss it depending on plugin
+		// load order; the string walk cannot).
+		//
+		// Both the keyword add/remove (FPGunplayOverhaul) and this check run in
+		// the PlayerCharacter::UpdateAnimation hook chain on the same thread,
+		// so the array walk cannot race the swap.
+		[[nodiscard]] bool IsFPGunplayOverhaulLoaded()
+		{
+			// All F4SE plugin DLLs are loaded before any gameplay frame runs,
+			// so a one-time check is safe here (first call is from Update).
+			static const bool loaded = ::GetModuleHandleW(L"FPGunplayOverhaul.dll") != nullptr;
+			return loaded;
+		}
+
+		[[nodiscard]] bool IsPlayerCrouchSliding(RE::PlayerCharacter* a_player)
+		{
+			if (!a_player || !IsFPGunplayOverhaulLoaded()) {
+				return false;
+			}
+			auto* npc = a_player->GetNPC();
+			return npc && npc->HasKeywordString("AnimsCrouchSlideKeyword");
+		}
+	}
+
 	void CameraSettleManager::ComputePendingOffset(RE::PlayerCamera* a_camera, float a_delta)
 	{
 		hasPendingOffset = false;
@@ -1450,6 +1484,56 @@ namespace CameraSettle
 			totalRot = totalRot + RE::NiPoint3{ s1 * rotX * DEG_TO_RAD, s2 * rotY * DEG_TO_RAD, s2 * rotZ * DEG_TO_RAD } * idleAmp;
 		}
 
+		// ---- Crouch-slide camera shake (FPGunplayOverhaul integration) ----
+		// A continuous rumble while the player is sliding, with a smooth
+		// exponential blend in on slide start and out on slide end. Three
+		// detuned sine waves (irrational-ish frequency ratios) keep the motion
+		// from settling into a visible repeating loop, same trick as the idle
+		// noise above but faster and stronger.
+		{
+			const auto& css = settings->crouchSlideShake;
+			const bool sliding = css.enabled && IsPlayerCrouchSliding(player);
+			if (sliding != wasSliding) {
+				wasSliding = sliding;
+				if (settings->debugLogging) {
+					logger::info("[FPCameraOverhaul][Slide] Crouch slide {} (keyword {})",
+						sliding ? "START" : "END", sliding ? "present" : "gone");
+				}
+			}
+			const float slideTarget = sliding ? 1.0f : 0.0f;
+			const float slideBlendTime = sliding ? css.blendInTime : css.blendOutTime;
+			const float slideStep = std::clamp(a_delta / std::max(slideBlendTime, 0.01f), 0.0f, 1.0f);
+			slideShakeBlend += (slideTarget - slideShakeBlend) * slideStep;
+
+			if (slideShakeBlend > 0.001f) {
+				slideShakePhase += a_delta * css.frequency * PI * 2.0f;
+				const float s1 = std::sin(slideShakePhase);
+				const float s2 = std::sin(slideShakePhase * 1.31f + 0.9f);
+				const float s3 = std::sin(slideShakePhase * 0.77f + 2.1f);
+				const float amp = slideShakeBlend * css.intensity;
+
+				// Mostly vertical/lateral positional judder (no forward pumping,
+				// which reads as stutter), and wobble on all three rotation axes
+				// with pitch dominant — matches the feel of scraping along the
+				// ground. Rotation components use the same axis convention as
+				// the impulses (x = pitch slot, y = roll slot, z = yaw slot in
+				// ApplyToFPSkeleton's remap).
+				totalPos = totalPos + RE::NiPoint3{
+					s2 * css.posAmplitude,
+					0.0f,
+					s1 * css.posAmplitude } * amp;
+				totalRot = totalRot + RE::NiPoint3{
+					s1 * css.rotAmplitude * DEG_TO_RAD,
+					s3 * css.rotAmplitude * 0.6f * DEG_TO_RAD,
+					s2 * css.rotAmplitude * 0.8f * DEG_TO_RAD } * amp;
+			} else {
+				// Fully faded out: rewind the phase so every slide starts at the
+				// same (zero-offset) point of the waveform instead of popping in
+				// mid-swing.
+				slideShakePhase = 0.0f;
+			}
+		}
+
 		// ---- Procedural ADS transition envelope ----
 		if (adsTransitionActive) {
 			adsTransitionTimer += a_delta;
@@ -1527,12 +1611,12 @@ namespace CameraSettle
 			hasLoggedSkeleton = false;
 		}
 
-		// Validate cached inserted bone — must still be findable under fpRoot.
-		if (cachedInsertedBone) {
-			const RE::BSFixedString insertedName{ kFPCameraOverhaulInsertedBoneName };
-			if (fpRoot->GetObjectByName(insertedName) == cachedInsertedBone) {
-				return cachedInsertedBone;
-			}
+	// Validate cached inserted bone — must still be findable under fpRoot.
+	if (cachedInsertedBone) {
+		const RE::BSFixedString insertedName{ kFPCameraOverhaulInsertedBoneName };
+		if (fpRoot->GetObjectByName(insertedName) == cachedInsertedBone.get()) {
+			return cachedInsertedBone.get();
+		}
 			cachedInsertedBone = nullptr;
 			cachedTargetNode = nullptr;
 		}
@@ -1956,6 +2040,9 @@ namespace CameraSettle
 		autoStopTimer = 0.0f;
 		hitCooldown = 0.0f;
 		idleNoiseAmplitude = 0.0f;
+		slideShakeBlend = 0.0f;
+		slideShakePhase = 0.0f;
+		wasSliding = false;
 		fovPunchStrength = 0.0f;
 		fovPunchValue = 0.0f;
 		currentFovOffset = 0.0f;
@@ -1993,16 +2080,21 @@ namespace CameraSettle
 		cameraNodePositionAfter = { 0.0f, 0.0f, 0.0f };
 		cameraNodeRotationAfter = { 0.0f, 0.0f, 0.0f };
 
-		// If our inserted bone is still attached, clear its transform so the FP skeleton
-		// returns to its default pose; we deliberately do not detach it because the engine
-		// may be holding pointers, and the bone is harmless when zeroed.
-		if (cachedInsertedBone) {
-			cachedInsertedBone->local.translate = RE::NiPoint3{ 0.0f, 0.0f, 0.0f };
-			cachedInsertedBone->local.rotate.MakeIdentity();
-		}
-		// Don't null cachedInsertedBone here — we want to keep reusing it across frames.
-		// It's only invalidated when the FP skeleton itself is rebuilt (handled in
-		// FindOrInsertCameraPivot).
+	// Clear the inserted bone's transform so the FP skeleton returns to its default
+	// pose; we deliberately do not detach it because the engine may be holding
+	// pointers, and the bone is harmless when zeroed. This write is memory-safe
+	// even if the engine has torn down the FP skeleton since our last frame:
+	// cachedInsertedBone is a refcounted NiPointer, so the node it targets is
+	// kept alive by us (writing to an orphaned node is a no-op visually).
+	// Previously this was a raw pointer and this exact write was a use-after-free
+	// heap stomp after skeleton rebuilds — the cause of random Havok blend CTDs.
+	if (cachedInsertedBone) {
+		cachedInsertedBone->local.translate = RE::NiPoint3{ 0.0f, 0.0f, 0.0f };
+		cachedInsertedBone->local.rotate.MakeIdentity();
+	}
+	// Don't null cachedInsertedBone here — we want to keep reusing it across frames.
+	// It's only invalidated when the FP skeleton itself is rebuilt (handled in
+	// FindOrInsertCameraPivot).
 	}
 
 	void CameraSettleManager::FillDebugSnapshot(DebugSnapshot& a_snapshot) const

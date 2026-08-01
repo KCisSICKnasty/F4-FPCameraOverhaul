@@ -132,6 +132,18 @@ void VignetteSettings::Load(CSimpleIniA& a_ini)
 	blendOutTime = std::clamp(GetFloat(a_ini, section, "fBlendOutTime", blendOutTime), 0.01f, 5.0f);
 }
 
+void CrouchSlideShakeSettings::Load(CSimpleIniA& a_ini)
+{
+	constexpr auto section = "CrouchSlideShake";
+	enabled = a_ini.GetBoolValue(section, "bEnabled", enabled);
+	intensity = std::clamp(GetFloat(a_ini, section, "fIntensity", intensity), 0.0f, 3.0f);
+	frequency = std::clamp(GetFloat(a_ini, section, "fFrequency", frequency), 1.0f, 30.0f);
+	posAmplitude = std::clamp(GetFloat(a_ini, section, "fPosAmplitude", posAmplitude), 0.0f, 0.5f);
+	rotAmplitude = std::clamp(GetFloat(a_ini, section, "fRotAmplitude", rotAmplitude), 0.0f, 3.0f);
+	blendInTime = std::clamp(GetFloat(a_ini, section, "fBlendInTime", blendInTime), 0.01f, 2.0f);
+	blendOutTime = std::clamp(GetFloat(a_ini, section, "fBlendOutTime", blendOutTime), 0.01f, 2.0f);
+}
+
 void FireSettings::Load(CSimpleIniA& a_ini)
 {
 	constexpr auto section = "Fire";
@@ -433,6 +445,7 @@ void Settings::Load()
 	fire.Load(ini);
 	adsDampening.Load(ini);
 	vignette.Load(ini);
+	crouchSlideShake.Load(ini);
 	LoadActionSet(ini, true);
 	LoadActionSet(ini, false);
 
@@ -560,6 +573,14 @@ void Settings::Save()
 	ini.SetDoubleValue("Vignette", "fADSIntensity", vignette.adsIntensity);
 	ini.SetDoubleValue("Vignette", "fBlendInTime", vignette.blendInTime);
 	ini.SetDoubleValue("Vignette", "fBlendOutTime", vignette.blendOutTime);
+
+	ini.SetBoolValue("CrouchSlideShake", "bEnabled", crouchSlideShake.enabled);
+	ini.SetDoubleValue("CrouchSlideShake", "fIntensity", crouchSlideShake.intensity);
+	ini.SetDoubleValue("CrouchSlideShake", "fFrequency", crouchSlideShake.frequency);
+	ini.SetDoubleValue("CrouchSlideShake", "fPosAmplitude", crouchSlideShake.posAmplitude);
+	ini.SetDoubleValue("CrouchSlideShake", "fRotAmplitude", crouchSlideShake.rotAmplitude);
+	ini.SetDoubleValue("CrouchSlideShake", "fBlendInTime", crouchSlideShake.blendInTime);
+	ini.SetDoubleValue("CrouchSlideShake", "fBlendOutTime", crouchSlideShake.blendOutTime);
 
 	for (std::size_t i = 0; i < ACTION_NAMES.size(); ++i) {
 		const std::string drawnSection = std::string(ACTION_NAMES[i]) + "_Drawn";

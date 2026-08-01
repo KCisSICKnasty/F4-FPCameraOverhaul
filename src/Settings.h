@@ -131,6 +131,31 @@ struct VignetteSettings
 	void Load(CSimpleIniA& a_ini);
 };
 
+// Camera shake while crouch-sliding. This is an FPGunplayOverhaul integration:
+// that plugin adds the runtime keyword "AnimsCrouchSlideKeyword" to the player
+// NPC for the duration of its crouch-slide, and we rumble the camera while the
+// keyword is present. The whole feature (menu section included) is inert when
+// FPGunplayOverhaul.dll is not loaded.
+struct CrouchSlideShakeSettings
+{
+	bool enabled{ true };
+	// Master amplitude multiplier applied to both position and rotation shake.
+	float intensity{ 1.0f };
+	// Shake speed in cycles per second (the axes use detuned multiples of this
+	// so the rumble never settles into a visible repeating pattern).
+	float frequency{ 10.0f };
+	// Peak positional wobble in bone-local units (idle noise uses ~0.02;
+	// a slide rumble should be clearly stronger than breathing sway).
+	float posAmplitude{ 0.07f };
+	// Peak rotational wobble in degrees.
+	float rotAmplitude{ 0.45f };
+	// Seconds to ramp the shake in when the slide starts / out when it ends.
+	float blendInTime{ 0.20f };
+	float blendOutTime{ 0.35f };
+
+	void Load(CSimpleIniA& a_ini);
+};
+
 struct FireSettings
 {
 	bool enabled{ true };
@@ -251,6 +276,7 @@ public:
 	FireSettings fire;
 	ADSDampeningSettings adsDampening;
 	VignetteSettings vignette;
+	CrouchSlideShakeSettings crouchSlideShake;
 
 private:
 	Settings();

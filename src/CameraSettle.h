@@ -188,6 +188,12 @@ namespace CameraSettle
 		float hitCooldown{ 0.0f };
 		float idleNoisePhase{ 0.0f };
 		float idleNoiseAmplitude{ 0.0f };
+		// Crouch-slide shake (FPGunplayOverhaul integration): blend 0..1 driven
+		// by the presence of "AnimsCrouchSlideKeyword" on the player NPC, phase
+		// accumulates while the shake is audible.
+		float slideShakeBlend{ 0.0f };
+		float slideShakePhase{ 0.0f };
+		bool wasSliding{ false };
 		float fovPunchTimer{ 0.0f };
 		float fovPunchDuration{ 0.2f };
 		float fovPunchStrength{ 0.0f };
@@ -240,8 +246,16 @@ namespace CameraSettle
 		RE::NiPoint3 cameraNodePositionAfter{ 0.0f, 0.0f, 0.0f };
 		RE::NiPoint3 cameraNodeRotationAfter{ 0.0f, 0.0f, 0.0f };
 
-		RE::NiNode* cachedTargetNode{ nullptr };
-		RE::NiNode* cachedInsertedBone{ nullptr };
+		// Held as NiPointer (refcounted), NOT raw pointers. The engine frees the
+		// FP skeleton on rebuilds (weapon equip, power armor, game load); a raw
+		// cache would dangle and Reset()'s transform-clear would then write 48
+		// bytes into freed game heap — the use-after-free behind the random
+		// Havok blend crashes (zeroTracks / blendInTracks / blender null-child).
+		// The NiPointer keeps our node alive after teardown so the write is
+		// always memory-safe; FindOrInsertCameraPivot still detects the rebuild
+		// and re-inserts into the new skeleton.
+		RE::NiPointer<RE::NiNode> cachedTargetNode;
+		RE::NiPointer<RE::NiNode> cachedInsertedBone;
 		const char* cachedPivotName{ nullptr };
 		std::uint32_t cachedFpRootRefId{ 0 };
 		bool hasLoggedSkeleton{ false };

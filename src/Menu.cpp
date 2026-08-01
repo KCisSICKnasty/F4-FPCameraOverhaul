@@ -17,6 +17,7 @@ namespace
 		static inline bool movementExpanded{ false };
 		static inline bool jumpExpanded{ false };
 		static inline bool settlingExpanded{ false };
+		static inline bool crouchSlideExpanded{ false };
 		static inline bool idleNoiseExpanded{ false };
 		static inline bool fovPunchExpanded{ false };
 		static inline bool firearmExpanded{ false };
@@ -98,7 +99,7 @@ namespace
 			MarkSettingsChanged();
 		}
 		ImGuiMCP::SameLine();
-		ImGuiMCP::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "FP Camera Overhaul v1.0.0");
+		ImGuiMCP::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "FP Camera Overhaul v1.1.0");
 
 		ImGuiMCP::TextColored(snapshot.inFirstPerson ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f) : ImVec4(0.6f, 0.6f, 0.6f, 1.0f),
 			snapshot.inFirstPerson ? "[1st Person]" : "[3rd Person]");
@@ -251,6 +252,49 @@ namespace
 				if (SliderFloatWithTooltip("Frequency", a_freq, 0.1f, 1.0f, "%.2f", "Noise frequency in cycles per second.")) MarkSettingsChanged();
 			}
 			ImGuiMCP::TreePop();
+		}
+	}
+
+	// The crouch-slide shake is an FPGunplayOverhaul integration (that plugin
+	// tags the player with "AnimsCrouchSlideKeyword" while sliding), so the
+	// section is only shown when FPGunplayOverhaul.dll is actually loaded.
+	// All plugin DLLs are loaded long before the menu can be opened, so a
+	// one-time module check is reliable here.
+	[[nodiscard]] bool IsFPGunplayOverhaulLoaded()
+	{
+		static const bool loaded = ::GetModuleHandleW(L"FPGunplayOverhaul.dll") != nullptr;
+		return loaded;
+	}
+
+	void DrawCrouchSlideSettings()
+	{
+		if (!IsFPGunplayOverhaulLoaded()) {
+			return;
+		}
+		auto* settings = Settings::GetSingleton();
+		auto& css = settings->crouchSlideShake;
+		if (ImGuiMCP::CollapsingHeader("Crouch Slide", State::crouchSlideExpanded ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+			State::crouchSlideExpanded = true;
+			ImGuiMCP::TextWrapped("Camera shake while crouch-sliding (FPGunplayOverhaul). Blends in when the slide starts and back out when it ends.");
+			if (CheckboxWithTooltip("Enable Slide Shake", &css.enabled, "Rumble the camera while the FPGunplayOverhaul crouch slide is active.")) {
+				MarkSettingsChanged();
+			}
+			if (css.enabled) {
+				if (SliderFloatWithTooltip("Intensity", &css.intensity, 0.0f, 3.0f, "%.2f",
+						"Master strength of the slide shake (scales both position and rotation wobble).")) MarkSettingsChanged();
+				if (SliderFloatWithTooltip("Frequency", &css.frequency, 1.0f, 30.0f, "%.1f Hz",
+						"Shake speed. Higher = faster judder, lower = slow rumble.")) MarkSettingsChanged();
+				if (SliderFloatWithTooltip("Position Amplitude", &css.posAmplitude, 0.0f, 0.5f, "%.3f",
+						"Peak positional wobble (lateral and vertical) in camera-bone units.")) MarkSettingsChanged();
+				if (SliderFloatWithTooltip("Rotation Amplitude", &css.rotAmplitude, 0.0f, 3.0f, "%.2f deg",
+						"Peak rotational wobble in degrees (pitch dominant).")) MarkSettingsChanged();
+				if (SliderFloatWithTooltip("Blend In", &css.blendInTime, 0.01f, 2.0f, "%.2f sec",
+						"Ramp-up time when the slide starts.")) MarkSettingsChanged();
+				if (SliderFloatWithTooltip("Blend Out", &css.blendOutTime, 0.01f, 2.0f, "%.2f sec",
+						"Fade-out time when the slide ends.")) MarkSettingsChanged();
+			}
+		} else {
+			State::crouchSlideExpanded = false;
 		}
 	}
 
@@ -749,6 +793,7 @@ namespace
 		DrawMovementSettings();
 		DrawJumpSettings();
 		DrawSettlingSettings();
+		DrawCrouchSlideSettings();
 		DrawIdleNoiseSettings();
 		DrawFovPunchSettings();
 		DrawFirearmSettings();
