@@ -1,4 +1,4 @@
-#include "Settings.h"
+﻿#include "Settings.h"
 
 namespace
 {
@@ -188,151 +188,359 @@ const ActionSettings& Settings::GetActionSettings(ActionType a_type, bool a_weap
 
 void Settings::InitializeDefaults()
 {
-	auto initMove = [](ActionSettings& s, float x, float y, float speed) {
-		s.multiplier = 1.0f;
-		s.blendTime = speed > 1.0f ? 0.08f : 0.12f;
-		s.stiffness = speed > 1.0f ? 115.0f : 95.0f;
-		s.damping = speed > 1.0f ? 9.0f : 8.0f;
-		s.positionStrength = 4.0f * speed;
-		s.rotationStrength = 2.4f * speed;
-		s.impulseX = x * 2.0f;
-		s.impulseY = y * 1.5f;
-		s.impulseZ = 0.2f;
-		s.rotImpulseX = y * 0.35f;
-		s.rotImpulseY = x * 0.2f;
-		s.rotImpulseZ = x * 0.8f;
+	// Defaults baked from the LoreOut tuned INI (v1.1.1).
+	auto setAction = [](ActionSettings& s, bool enabled, float mult, float blend, float stiff, float damp,
+		float posStr, float rotStr, float ix, float iy, float iz, float rx, float ry, float rz) {
+		s.enabled = enabled;
+		s.multiplier = mult;
+		s.blendTime = blend;
+		s.stiffness = stiff;
+		s.damping = damp;
+		s.positionStrength = posStr;
+		s.rotationStrength = rotStr;
+		s.impulseX = ix;
+		s.impulseY = iy;
+		s.impulseZ = iz;
+		s.rotImpulseX = rx;
+		s.rotImpulseY = ry;
+		s.rotImpulseZ = rz;
 	};
 
-	for (auto& s : drawnActions) {
-		s.enabled = true;
-	}
-	for (auto& s : holsteredActions) {
-		s.enabled = true;
-		s.multiplier = 0.75f;
-	}
+	setAction(GetActionSettings(ActionType::WalkForward, true),
+		true, 0.4f, 0.25f, 100.0f, 7.9f,
+		5.0f, 3.0f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::WalkForward, false),
+		true, 0.4f, 0.25f, 100.0f, 9.3f,
+		5.0f, 3.0f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 0.0f);
 
-	initMove(GetActionSettings(ActionType::WalkForward, true), 0.0f, 1.0f, 0.75f);
-	initMove(GetActionSettings(ActionType::WalkBackward, true), 0.0f, -1.0f, 0.75f);
-	initMove(GetActionSettings(ActionType::WalkLeft, true), -1.0f, 0.0f, 0.75f);
-	initMove(GetActionSettings(ActionType::WalkRight, true), 1.0f, 0.0f, 0.75f);
-	initMove(GetActionSettings(ActionType::RunForward, true), 0.0f, 1.0f, 1.25f);
-	initMove(GetActionSettings(ActionType::RunBackward, true), 0.0f, -1.0f, 1.25f);
-	initMove(GetActionSettings(ActionType::RunLeft, true), -1.0f, 0.0f, 1.25f);
-	initMove(GetActionSettings(ActionType::RunRight, true), 1.0f, 0.0f, 1.25f);
+	setAction(GetActionSettings(ActionType::WalkBackward, true),
+		true, 0.7f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, -2.0f, 0.5f,
+		-0.5f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::WalkBackward, false),
+		true, 0.7f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, -2.0f, 0.5f,
+		-0.5f, 0.0f, 0.0f);
 
-	for (std::size_t i = 0; i < holsteredActions.size(); ++i) {
-		holsteredActions[i] = drawnActions[i];
-		holsteredActions[i].multiplier *= 0.8f;
-	}
+	setAction(GetActionSettings(ActionType::WalkLeft, true),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.4f, 0.0f);
+	setAction(GetActionSettings(ActionType::WalkLeft, false),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.7f, 0.0f);
 
-	auto& sprint = GetActionSettings(ActionType::SprintForward, true);
-	sprint.blendTime = 0.08f;
-	sprint.stiffness = 70.0f;
-	sprint.damping = 7.0f;
-	sprint.positionStrength = 8.0f;
-	sprint.rotationStrength = 4.0f;
-	sprint.impulseY = 7.5f;
-	sprint.impulseZ = -2.0f;
-	sprint.rotImpulseX = 2.0f;
-	GetActionSettings(ActionType::SprintForward, false) = sprint;
+	setAction(GetActionSettings(ActionType::WalkRight, true),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, -0.4f, 0.0f);
+	setAction(GetActionSettings(ActionType::WalkRight, false),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, -0.4f, 0.0f);
 
-	auto& jump = GetActionSettings(ActionType::Jump, true);
-	jump.blendTime = 0.08f;
-	jump.stiffness = 55.0f;
-	jump.damping = 5.0f;
-	jump.positionStrength = 6.0f;
-	jump.rotationStrength = 3.0f;
-	jump.impulseY = 2.0f;
-	jump.impulseZ = 6.0f;
-	jump.rotImpulseX = -1.5f;
-	GetActionSettings(ActionType::Jump, false) = jump;
+	setAction(GetActionSettings(ActionType::RunForward, true),
+		true, 0.8f, 0.25f, 121.0f, 8.0f,
+		4.0f, 2.5f,
+		0.0f, 3.0f, 1.0f,
+		1.0f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::RunForward, false),
+		true, 0.8f, 0.25f, 121.0f, 11.0f,
+		4.0f, 2.5f,
+		0.0f, 3.0f, 1.0f,
+		1.0f, 0.0f, 0.0f);
 
-	auto& land = GetActionSettings(ActionType::Land, true);
-	land.blendTime = 0.04f;
-	land.stiffness = 130.0f;
-	land.damping = 13.0f;
-	land.positionStrength = 10.0f;
-	land.rotationStrength = 5.0f;
-	land.impulseY = 1.0f;
-	land.impulseZ = -8.0f;
-	land.rotImpulseX = 3.0f;
-	GetActionSettings(ActionType::Land, false) = land;
+	setAction(GetActionSettings(ActionType::RunBackward, true),
+		true, 0.6f, 0.1f, 100.0f, 6.5f,
+		4.0f, 2.5f,
+		0.0f, -3.0f, 1.0f,
+		-1.0f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::RunBackward, false),
+		true, 0.6f, 0.1f, 100.0f, 6.5f,
+		4.0f, 2.5f,
+		0.0f, -3.0f, 1.0f,
+		-1.0f, 0.0f, 0.0f);
 
-	auto& fireSemi = GetActionSettings(ActionType::FireSemi, true);
-	fireSemi.blendTime = 0.025f;
-	fireSemi.stiffness = 170.0f;
-	fireSemi.damping = 15.0f;
-	fireSemi.positionStrength = 6.0f;
-	fireSemi.rotationStrength = 4.0f;
-	fireSemi.impulseY = -2.2f;
-	fireSemi.impulseZ = 0.7f;
-	fireSemi.rotImpulseX = -2.0f;
-	fireSemi.rotImpulseZ = 0.25f;
+	setAction(GetActionSettings(ActionType::RunLeft, true),
+		true, 1.0f, 0.15f, 100.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 1.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::RunLeft, false),
+		true, 1.0f, 0.15f, 100.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 1.0f, 0.0f);
 
-	auto& fireStart = GetActionSettings(ActionType::FireAutoStart, true);
-	fireStart = fireSemi;
-	fireStart.multiplier = 0.85f;
-	fireStart.rotImpulseX = -1.4f;
+	setAction(GetActionSettings(ActionType::RunRight, true),
+		true, 0.5f, 0.15f, 111.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 1.0f,
+		0.0f, -1.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::RunRight, false),
+		true, 0.5f, 0.15f, 111.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 1.0f,
+		0.0f, -1.0f, 0.0f);
 
-	auto& fireLoop = GetActionSettings(ActionType::FireAutoLoop, true);
-	fireLoop = fireSemi;
-	fireLoop.multiplier = 0.55f;
-	fireLoop.blendTime = 0.01f;
-	fireLoop.rotImpulseX = -0.75f;
+	setAction(GetActionSettings(ActionType::SprintForward, true),
+		true, 0.8f, 0.15f, 190.0f, 1.4f,
+		8.0f, 4.8f,
+		0.0f, -0.2f, 0.0f,
+		0.1f, -0.2f, 0.1f);
+	setAction(GetActionSettings(ActionType::SprintForward, false),
+		true, 0.8f, 0.15f, 190.0f, 1.4f,
+		8.0f, 4.8f,
+		0.0f, -0.2f, 0.0f,
+		0.1f, -0.2f, 0.1f);
 
-	auto& fireStop = GetActionSettings(ActionType::FireAutoStop, true);
-	fireStop = fireSemi;
-	fireStop.multiplier = 0.35f;
-	fireStop.impulseY = 1.0f;
-	fireStop.rotImpulseX = 0.9f;
+	setAction(GetActionSettings(ActionType::SneakWalkForward, true),
+		true, 0.4f, 0.25f, 100.0f, 9.3f,
+		5.0f, 3.0f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakWalkForward, false),
+		true, 0.4f, 0.25f, 100.0f, 9.3f,
+		5.0f, 3.0f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 0.0f);
 
-	for (auto type : { ActionType::FireSemi, ActionType::FireAutoStart, ActionType::FireAutoLoop, ActionType::FireAutoStop }) {
-		GetActionSettings(type, false) = GetActionSettings(type, true);
-		GetActionSettings(type, false).multiplier *= 0.5f;
-	}
+	setAction(GetActionSettings(ActionType::SneakWalkBackward, true),
+		true, 0.7f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, -2.0f, 0.5f,
+		-0.5f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakWalkBackward, false),
+		true, 0.7f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, -2.0f, 0.5f,
+		-0.5f, 0.0f, 0.0f);
 
-	// ADS Enter — subtle forward/upward lean as sights come up, slight pitch up.
-	auto& adsEnter = GetActionSettings(ActionType::ADSEnter, true);
-	adsEnter.blendTime  = 0.05f;
-	adsEnter.stiffness  = 120.0f;
-	adsEnter.damping    = 10.0f;
-	adsEnter.positionStrength = 2.0f;
-	adsEnter.rotationStrength = 1.5f;
-	adsEnter.impulseY   = 1.2f;   // forward
-	adsEnter.impulseZ   = 0.4f;   // up
-	adsEnter.rotImpulseX = -0.8f; // pitch up
-	GetActionSettings(ActionType::ADSEnter, false) = adsEnter;
-	GetActionSettings(ActionType::ADSEnter, false).enabled = false;
+	setAction(GetActionSettings(ActionType::SneakWalkLeft, true),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.4f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakWalkLeft, false),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.4f, 0.0f);
 
-	// ADS Exit — reverse: slight pull-back and pitch down.
-	auto& adsExit = GetActionSettings(ActionType::ADSExit, true);
-	adsExit.blendTime  = 0.05f;
-	adsExit.stiffness  = 100.0f;
-	adsExit.damping    = 9.0f;
-	adsExit.positionStrength = 2.0f;
-	adsExit.rotationStrength = 1.5f;
-	adsExit.impulseY   = -1.0f;  // backward
-	adsExit.impulseZ   = -0.3f;  // down
-	adsExit.rotImpulseX = 0.6f;  // pitch down
-	GetActionSettings(ActionType::ADSExit, false) = adsExit;
-	GetActionSettings(ActionType::ADSExit, false).enabled = false;
+	setAction(GetActionSettings(ActionType::SneakWalkRight, true),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, -0.4f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakWalkRight, false),
+		true, 1.0f, 0.1f, 80.0f, 6.0f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, -0.4f, 0.0f);
 
-	// Headshot — stronger than TakingHit, with more violent rotation.
-	// Disabled by default so it falls back to TakingHit unless the user opts in.
-	auto& headshot = GetActionSettings(ActionType::Headshot, true);
-	headshot.enabled       = false;
-	headshot.blendTime     = 0.02f;
-	headshot.stiffness     = 160.0f;
-	headshot.damping       = 12.0f;
-	headshot.positionStrength = 8.0f;
-	headshot.rotationStrength = 6.0f;
-	headshot.impulseX      = 0.0f;
-	headshot.impulseY      = -1.5f;
-	headshot.impulseZ      = -1.0f;
-	headshot.rotImpulseX   = -4.0f;
-	headshot.rotImpulseY   = 1.5f;
-	headshot.rotImpulseZ   = 2.0f;
-	GetActionSettings(ActionType::Headshot, false) = headshot;
+	setAction(GetActionSettings(ActionType::SneakRunForward, true),
+		true, 0.4f, 0.2f, 121.0f, 10.0f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.1f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakRunForward, false),
+		true, 0.4f, 0.2f, 121.0f, 10.0f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.1f, 0.0f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::SneakRunBackward, true),
+		true, 0.6f, 0.15f, 100.0f, 6.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		-0.1f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakRunBackward, false),
+		true, 0.6f, 0.15f, 100.0f, 6.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		-0.1f, 0.0f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::SneakRunLeft, true),
+		true, 0.6f, 0.2f, 100.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, 0.4f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakRunLeft, false),
+		true, 0.6f, 0.2f, 100.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, -0.4f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::SneakRunRight, true),
+		true, 0.6f, 0.2f, 111.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, -0.4f, 0.0f);
+	setAction(GetActionSettings(ActionType::SneakRunRight, false),
+		true, 0.6f, 0.2f, 111.0f, 11.5f,
+		4.0f, 2.5f,
+		0.0f, 0.0f, 0.0f,
+		0.0f, -0.4f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::Jump, true),
+		true, 0.3f, 0.05f, 61.0f, 4.6f,
+		6.0f, 3.0f,
+		0.0f, 4.0f, -2.2f,
+		-2.0f, -0.2f, 0.1f);
+	setAction(GetActionSettings(ActionType::Jump, false),
+		true, 0.3f, 0.05f, 61.0f, 4.6f,
+		6.0f, 3.0f,
+		0.0f, 4.0f, -2.2f,
+		-2.0f, -0.2f, 0.1f);
+
+	setAction(GetActionSettings(ActionType::Land, true),
+		true, 0.5f, 0.1f, 220.0f, 5.2f,
+		7.3f, 9.0f,
+		0.2f, 0.2f, 0.1f,
+		0.1f, -0.5f, -0.3f);
+	setAction(GetActionSettings(ActionType::Land, false),
+		true, 0.5f, 0.07f, 299.0f, 4.9f,
+		7.3f, 9.0f,
+		0.4f, 0.2f, -2.4f,
+		-0.8f, -0.1f, 0.2f);
+
+	setAction(GetActionSettings(ActionType::Sneak, true),
+		true, 1.0f, 0.05f, 110.0f, 5.7f,
+		4.0f, 3.6f,
+		0.0f, 0.2f, -0.8f,
+		1.1f, -0.7f, 0.2f);
+	setAction(GetActionSettings(ActionType::Sneak, false),
+		true, 1.0f, 0.05f, 110.0f, 5.7f,
+		4.0f, 3.6f,
+		0.0f, 0.2f, -0.8f,
+		1.1f, -0.7f, 0.2f);
+
+	setAction(GetActionSettings(ActionType::UnSneak, true),
+		true, 0.8f, 0.1f, 170.0f, 10.6f,
+		5.4f, 4.1f,
+		0.0f, -1.0f, 0.4f,
+		-1.0f, 0.4f, -0.1f);
+	setAction(GetActionSettings(ActionType::UnSneak, false),
+		true, 0.8f, 0.1f, 170.0f, 10.6f,
+		5.4f, 4.1f,
+		0.0f, -1.0f, 0.4f,
+		-1.0f, 0.4f, -0.1f);
+
+	setAction(GetActionSettings(ActionType::TakingHit, true),
+		true, 1.0f, 0.0f, 370.0f, 9.4f,
+		12.0f, 8.0f,
+		0.0f, -0.6f, 0.0f,
+		0.8f, 0.3f, -0.4f);
+	setAction(GetActionSettings(ActionType::TakingHit, false),
+		true, 1.0f, 0.0f, 370.0f, 9.4f,
+		12.0f, 8.0f,
+		0.0f, -0.6f, 0.0f,
+		0.8f, 0.3f, -0.4f);
+
+	setAction(GetActionSettings(ActionType::Headshot, true),
+		true, 1.0f, 0.02f, 139.0f, 5.9f,
+		8.0f, 6.0f,
+		0.0f, 1.0f, -1.0f,
+		11.0f, 1.9f, -2.2f);
+	setAction(GetActionSettings(ActionType::Headshot, false),
+		true, 1.0f, 0.02f, 75.0f, 5.9f,
+		8.0f, 6.0f,
+		0.0f, 1.0f, -1.0f,
+		11.0f, 1.9f, -2.2f);
+
+	setAction(GetActionSettings(ActionType::Hitting, true),
+		false, 0.3f, 0.1f, 235.0f, 3.2f,
+		7.2f, 9.2f,
+		0.4f, 0.2f, -1.5f,
+		0.4f, 0.1f, -0.2f);
+	setAction(GetActionSettings(ActionType::Hitting, false),
+		false, 0.2f, 0.1f, 180.0f, 14.0f,
+		6.0f, 4.0f,
+		0.0f, -4.0f, 2.0f,
+		-2.0f, 0.0f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::FireSemi, true),
+		true, 0.4f, 0.1f, 310.0f, 7.8f,
+		6.6f, 6.1f,
+		0.0f, 1.5f, 0.0f,
+		0.4f, 0.4f, -0.1f);
+	setAction(GetActionSettings(ActionType::FireSemi, false),
+		true, 1.0f, 0.0f, 150.0f, 10.0f,
+		5.0f, 4.0f,
+		0.0f, -3.0f, 2.0f,
+		-3.0f, 0.0f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::FireAutoStart, true),
+		true, 0.85f, 0.025f, 170.0f, 15.0f,
+		6.0f, 4.0f,
+		0.0f, -2.0f, 0.6f,
+		-1.4f, 0.0f, 0.2f);
+	setAction(GetActionSettings(ActionType::FireAutoStart, false),
+		true, 0.425f, 0.025f, 170.0f, 15.0f,
+		6.0f, 4.0f,
+		0.0f, -2.0f, 0.6f,
+		-1.4f, 0.0f, 0.2f);
+
+	setAction(GetActionSettings(ActionType::FireAutoLoop, true),
+		true, 0.55f, 0.01f, 180.0f, 16.0f,
+		5.5f, 3.5f,
+		0.0f, -1.2f, 0.35f,
+		-0.75f, 0.0f, 0.15f);
+	setAction(GetActionSettings(ActionType::FireAutoLoop, false),
+		true, 0.275f, 0.01f, 180.0f, 16.0f,
+		5.5f, 3.5f,
+		0.0f, -1.2f, 0.35f,
+		-0.75f, 0.0f, 0.15f);
+
+	setAction(GetActionSettings(ActionType::FireAutoStop, true),
+		true, 0.35f, 0.05f, 130.0f, 14.0f,
+		4.5f, 3.0f,
+		0.0f, 1.0f, -0.2f,
+		0.9f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::FireAutoStop, false),
+		true, 0.175f, 0.05f, 130.0f, 14.0f,
+		4.5f, 3.0f,
+		0.0f, 1.0f, -0.2f,
+		0.9f, 0.0f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::ADSEnter, true),
+		true, 1.0f, 0.09f, 160.0f, 7.0f,
+		2.0f, 3.5f,
+		0.0f, 0.0f, 0.0f,
+		0.25f, -0.17f, 0.1f);
+	setAction(GetActionSettings(ActionType::ADSEnter, false),
+		false, 1.0f, 0.05f, 120.0f, 10.0f,
+		2.0f, 1.5f,
+		0.0f, 1.2f, 0.4f,
+		-0.8f, 0.0f, 0.0f);
+
+	setAction(GetActionSettings(ActionType::ADSExit, true),
+		true, 1.0f, 0.05f, 155.0f, 5.3f,
+		2.0f, 1.5f,
+		0.0f, 0.0f, 0.0f,
+		-0.5f, 0.0f, 0.0f);
+	setAction(GetActionSettings(ActionType::ADSExit, false),
+		false, 1.0f, 0.05f, 100.0f, 9.0f,
+		2.0f, 1.5f,
+		0.0f, -1.0f, -0.3f,
+		0.6f, 0.0f, 0.0f);
+
+	// ADS transition envelopes (peak offsets stay zero; enabled to match LoreOut).
+	adsEnterCurve.enabled = true;
+	adsEnterCurve.curveType = 1;
+	adsExitCurve.enabled = true;
+	adsExitCurve.curveType = 0;
 }
 
 void Settings::LoadActionSet(CSimpleIniA& a_ini, bool a_drawn)

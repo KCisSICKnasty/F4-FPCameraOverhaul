@@ -125,8 +125,8 @@ struct VignetteSettings
 	bool adsEnabled{ true };
 	float sneakIntensity{ 0.5f };
 	float adsIntensity{ 0.3f };
-	float blendInTime{ 0.4f };
-	float blendOutTime{ 0.3f };
+	float blendInTime{ 0.1f };
+	float blendOutTime{ 0.15f };
 
 	void Load(CSimpleIniA& a_ini);
 };
@@ -140,18 +140,18 @@ struct CrouchSlideShakeSettings
 {
 	bool enabled{ true };
 	// Master amplitude multiplier applied to both position and rotation shake.
-	float intensity{ 1.0f };
+	float intensity{ 0.3f };
 	// Shake speed in cycles per second (the axes use detuned multiples of this
 	// so the rumble never settles into a visible repeating pattern).
-	float frequency{ 10.0f };
+	float frequency{ 12.0f };
 	// Peak positional wobble in bone-local units (idle noise uses ~0.02;
 	// a slide rumble should be clearly stronger than breathing sway).
 	float posAmplitude{ 0.07f };
 	// Peak rotational wobble in degrees.
-	float rotAmplitude{ 0.45f };
+	float rotAmplitude{ 0.78f };
 	// Seconds to ramp the shake in when the slide starts / out when it ends.
-	float blendInTime{ 0.20f };
-	float blendOutTime{ 0.35f };
+	float blendInTime{ 0.15f };
+	float blendOutTime{ 0.15f };
 
 	void Load(CSimpleIniA& a_ini);
 };
@@ -225,9 +225,9 @@ public:
 	float idleNoisePosAmpXDrawn{ 0.016f };
 	float idleNoisePosAmpYDrawn{ 0.018f };
 	float idleNoisePosAmpZDrawn{ 0.02f };
-	float idleNoiseRotAmpXDrawn{ 0.3f };
-	float idleNoiseRotAmpYDrawn{ 0.2f };
-	float idleNoiseRotAmpZDrawn{ 0.28f };
+	float idleNoiseRotAmpXDrawn{ 0.25f };
+	float idleNoiseRotAmpYDrawn{ 0.15f };
+	float idleNoiseRotAmpZDrawn{ 0.2f };
 	float idleNoiseFrequencyDrawn{ 0.25f };
 
 	bool idleNoiseEnabledHolstered{ true };
@@ -256,7 +256,7 @@ public:
 	// fires. At 0 every hit plays the same configured impulse; at 1.0 each
 	// axis is randomly scattered, producing a chaotic violent-shake feel
 	// (ideal for sustained automatic weapon fire).
-	float hitRandomization{ 0.5f };
+	float hitRandomization{ 0.8f };
 
 	// When entering or exiting ADS, multiply all spring velocities and offsets
 	// by this factor to clear residual sway so it doesn't carry into the aimed view.
@@ -270,7 +270,7 @@ public:
 
 	bool debugLogging{ false };
 	bool debugOnScreen{ false };
-	bool enableHotReload{ true };
+	bool enableHotReload{ false };
 	float hotReloadIntervalSec{ 5.0f };
 
 	FireSettings fire;

@@ -99,7 +99,7 @@ namespace
 			MarkSettingsChanged();
 		}
 		ImGuiMCP::SameLine();
-		ImGuiMCP::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "FP Camera Overhaul v1.1.0");
+		ImGuiMCP::TextColored(ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "FP Camera Overhaul v1.1.1");
 
 		ImGuiMCP::TextColored(snapshot.inFirstPerson ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f) : ImVec4(0.6f, 0.6f, 0.6f, 1.0f),
 			snapshot.inFirstPerson ? "[1st Person]" : "[3rd Person]");
