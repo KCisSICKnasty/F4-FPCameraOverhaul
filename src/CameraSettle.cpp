@@ -57,6 +57,56 @@ namespace CameraSettle
 			return result;
 		}
 
+		// ---- Value noise (landing shake) ----------------------------------
+		// A cheap deterministic 1-D noise: hash the integer lattice, smoothstep
+		// between neighbours. Unlike raw RandFloat this is *continuous*, which
+		// is what a shake needs — per-frame white noise would strobe rather than
+		// rattle, and would look different at 60 vs 144 fps.
+		std::uint32_t Hash32(std::uint32_t a_n)
+		{
+			a_n ^= a_n >> 16;
+			a_n *= 0x7FEB352Du;
+			a_n ^= a_n >> 15;
+			a_n *= 0x846CA68Bu;
+			a_n ^= a_n >> 16;
+			return a_n;
+		}
+
+		// Noise in [-1, 1]. a_t advances at the shake frequency; a_seed picks a
+		// stream so each axis (and each landing) rattles independently.
+		float ValueNoise(float a_t, std::uint32_t a_seed)
+		{
+			const float floored = std::floor(a_t);
+			const auto cell = static_cast<std::uint32_t>(static_cast<std::int32_t>(floored));
+			const float frac = a_t - floored;
+
+			auto sample = [&](std::uint32_t a_cell) {
+				return static_cast<float>(Hash32(a_cell * 374761393u + a_seed) & 0x00FFFFFFu) /
+					   static_cast<float>(0x00FFFFFF);
+			};
+
+			const float a = sample(cell);
+			const float b = sample(cell + 1u);
+			const float u = frac * frac * (3.0f - 2.0f * frac);
+			return (a + (b - a) * u) * 2.0f - 1.0f;
+		}
+
+		// One oscillator sample for the landing shake. Sine is a clean rumble,
+		// Noise is fully chaotic, Rough splits the difference (a sine carrier
+		// roughened by noise) — that mix reads best for an impact on hard ground.
+		float ShakeWave(int a_waveform, float a_phase, float a_noiseT, std::uint32_t a_seed)
+		{
+			switch (a_waveform) {
+			case LandingShakeSettings::kNoise:
+				return ValueNoise(a_noiseT, a_seed);
+			case LandingShakeSettings::kRough:
+				return 0.6f * std::sin(a_phase) + 0.4f * ValueNoise(a_noiseT, a_seed);
+			case LandingShakeSettings::kSine:
+			default:
+				return std::sin(a_phase);
+			}
+		}
+
 		// NiPoint3 +/-/* are provided by Dear-Modding CommonLibF4; do not
 		// redefine free operators here (they become ambiguous with the members).
 
@@ -941,6 +991,178 @@ namespace CameraSettle
 		fovPunchValue = 0.0f;
 	}
 
+	float CameraSettleManager::StartLandingShake(float a_fallHeight, float a_airTime, bool& a_outFired)
+	{
+		a_outFired = false;
+		const auto& ls = Settings::GetSingleton()->landingShake;
+
+		// Record every landing, including ones too small to shake — the menu
+		// readout is how the thresholds get tuned, so it has to show the drops
+		// that currently produce nothing.
+		lastFallHeight = a_fallHeight;
+		lastFallAirTime = a_airTime;
+
+		// Normalize both possible inputs to 0..1 over their configured window,
+		// then pick according to the scale mode. Either input on its own can be
+		// fooled (an air time by a slow float down, a height by a controlled
+		// descent), so kGreater takes whichever reads higher.
+		const float heightT = std::clamp(
+			(a_fallHeight - ls.minHeight) / std::max(ls.maxHeight - ls.minHeight, 1.0f), 0.0f, 1.0f);
+		const float airT = std::clamp(
+			(a_airTime - ls.minAirTime) / std::max(ls.maxAirTime - ls.minAirTime, 0.01f), 0.0f, 1.0f);
+
+		float t = 0.0f;
+		switch (ls.scaleMode) {
+		case LandingShakeSettings::kAirTime:
+			t = airT;
+			// Below the air-time floor there is nothing to shake for.
+			if (a_airTime < ls.minAirTime) return 0.0f;
+			break;
+		case LandingShakeSettings::kGreater:
+			t = std::max(heightT, airT);
+			if (a_fallHeight < ls.minHeight && a_airTime < ls.minAirTime) return 0.0f;
+			break;
+		case LandingShakeSettings::kFallHeight:
+		default:
+			t = heightT;
+			if (a_fallHeight < ls.minHeight) return 0.0f;
+			break;
+		}
+
+		// Shape the ramp, then map it onto the min..max strength window.
+		const float shaped = std::pow(t, ls.curveExponent);
+		const float strength = ls.minScale + (ls.maxScale - ls.minScale) * shaped;
+
+		if (!ls.enabled || strength <= 0.0f || ls.intensity <= 0.0f) {
+			return shaped;
+		}
+
+		landingShakeStrength = strength * ls.intensity;
+		landingShakeDuration = std::max(ls.duration + ls.durationHeightBonus * shaped, 0.05f);
+		landingShakeTimer = 0.0f;
+		landingShakeEnvelope = 1.0f;
+		landingShakePhase = 0.0f;
+		landingShakeSeed = Hash32(g_rng());
+		// Scatter the starting phase and each axis' amplitude so repeat landings
+		// on the same ledge never play back identically.
+		landingShakePhaseOffset = ls.randomization > 0.0f ? RandFloat(0.0f, 2.0f * PI) : 0.0f;
+		for (auto& jitter : landingShakeJitter) {
+			jitter = 1.0f + RandFloat(-1.0f, 1.0f) * ls.randomization * 0.5f;
+		}
+
+		if (ls.fovPunchEnabled) {
+			StartFovPunch(ls.fovPunchStrength * shaped);
+		}
+		a_outFired = true;
+
+		if (Settings::GetSingleton()->debugLogging) {
+			logger::info("[FPCameraOverhaul][LandingShake] fall={:.1f}u air={:.2f}s t={:.2f} strength={:.2f} dur={:.2f}s",
+				a_fallHeight, a_airTime, shaped, landingShakeStrength, landingShakeDuration);
+		}
+
+		return shaped;
+	}
+
+	void CameraSettleManager::TestLandingShake(float a_fallHeight)
+	{
+		const auto& ls = Settings::GetSingleton()->landingShake;
+		const float height = std::max(a_fallHeight, ls.minHeight);
+		// Feed an air time sitting at the same point of its own window as the
+		// height does, so the preview matches whichever scale mode is selected.
+		const float t = std::clamp(
+			(height - ls.minHeight) / std::max(ls.maxHeight - ls.minHeight, 1.0f), 0.0f, 1.0f);
+		const float previewAirTime = ls.minAirTime + (ls.maxAirTime - ls.minAirTime) * t;
+		bool fired = false;
+		StartLandingShake(height, previewAirTime, fired);
+	}
+
+	void CameraSettleManager::UpdateLandingShake(float a_delta, RE::NiPoint3& a_pos, RE::NiPoint3& a_rot,
+		bool a_ads, bool a_scoped, bool a_sneaking)
+	{
+		if (landingShakeStrength <= 0.0f || landingShakeDuration <= 0.0f) {
+			return;
+		}
+
+		const auto& ls = Settings::GetSingleton()->landingShake;
+		if (!ls.enabled) {
+			// Toggled off mid-shake: stop cleanly rather than freezing an offset.
+			landingShakeStrength = 0.0f;
+			landingShakeEnvelope = 0.0f;
+			return;
+		}
+
+		landingShakeTimer += a_delta;
+		const float t = std::clamp(landingShakeTimer / landingShakeDuration, 0.0f, 1.0f);
+
+		float env = 0.0f;
+		switch (ls.decayCurve) {
+		case LandingShakeSettings::kLinear:
+			env = 1.0f - t;
+			break;
+		case LandingShakeSettings::kSmooth:
+			env = 1.0f - SmoothStep(t);
+			break;
+		case LandingShakeSettings::kExponential:
+		default: {
+			// Normalized so the curve reaches exactly 0 at t=1 — an un-normalized
+			// exp() would still be non-zero when the timer expires and pop.
+			const float tail = std::exp(-ls.decayRate);
+			env = (std::exp(-ls.decayRate * t) - tail) / std::max(1.0f - tail, 0.0001f);
+			break;
+		}
+		}
+		env = std::clamp(env, 0.0f, 1.0f);
+		landingShakeEnvelope = env;
+
+		if (t >= 1.0f || env <= 0.0001f) {
+			landingShakeStrength = 0.0f;
+			landingShakeEnvelope = 0.0f;
+			landingShakeTimer = 0.0f;
+			landingShakeDuration = 0.0f;
+			landingShakePhase = 0.0f;
+			return;
+		}
+
+		// Bleed off speed as the shake dies so it winds down instead of buzzing
+		// at full pitch right up to the cut-off.
+		const float freq = std::max(ls.frequency * (1.0f - ls.frequencyFalloff * t), 0.1f);
+		landingShakePhase += a_delta * freq * PI * 2.0f;
+
+		float contextScale = 1.0f;
+		if (a_ads) {
+			contextScale *= ls.adsScale;
+			if (a_scoped) {
+				contextScale *= ls.scopedScale;
+			}
+		}
+		if (a_sneaking) {
+			contextScale *= ls.sneakScale;
+		}
+
+		const float amp = landingShakeStrength * env * contextScale;
+		if (amp <= 0.0001f) {
+			return;
+		}
+
+		// Detuned per-axis phases (irrational-ish ratios, same trick as the idle
+		// and slide noise) so the six axes never line up into one visible wobble.
+		const float base = landingShakePhase + landingShakePhaseOffset;
+		const float noiseT = landingShakePhase / (2.0f * PI);
+		auto wave = [&](float a_phaseMult, float a_phaseShift, float a_noiseMult, std::uint32_t a_stream) {
+			return ShakeWave(ls.waveform, base * a_phaseMult + a_phaseShift, noiseT * a_noiseMult,
+				landingShakeSeed + a_stream * 7919u);
+		};
+
+		a_pos.x += wave(1.13f, 0.0f, 1.00f, 0) * ls.posAmpX * landingShakeJitter[0] * amp;
+		a_pos.y += wave(0.89f, 1.7f, 0.83f, 1) * ls.posAmpY * landingShakeJitter[1] * amp;
+		a_pos.z += wave(1.00f, 0.4f, 1.21f, 2) * ls.posAmpZ * landingShakeJitter[2] * amp;
+
+		// Rotation axis convention matches the impulses: x = pitch, y = roll, z = yaw.
+		a_rot.x += wave(1.00f, 0.9f, 1.07f, 3) * ls.rotAmpPitch * landingShakeJitter[3] * DEG_TO_RAD * amp;
+		a_rot.y += wave(0.77f, 2.3f, 0.91f, 4) * ls.rotAmpRoll * landingShakeJitter[4] * DEG_TO_RAD * amp;
+		a_rot.z += wave(1.31f, 1.1f, 1.13f, 5) * ls.rotAmpYaw * landingShakeJitter[5] * DEG_TO_RAD * amp;
+	}
+
 	void CameraSettleManager::DetectActions(RE::PlayerCharacter* a_player, float a_delta)
 	{
 		auto* settings = Settings::GetSingleton();
@@ -1003,14 +1225,42 @@ namespace CameraSettle
 			}
 		}
 
+		// Fall-height tracking: remember the highest point of the airborne
+		// stretch so the drop distance at touchdown is peak-to-ground, not
+		// takeoff-to-ground (a jump straight up must not read as a fall).
+		const float playerZ = a_player->GetPosition().z;
 		if (inAir && !wasInAir) {
 			airTime = 0.0f;
+			fallPeakZ = playerZ;
+			fallTracking = true;
 			ApplyImpulse(jumpSpring, jumpBlend, settings->GetActionSettings(ActionType::Jump, weaponDrawn), globalMult, settings, ActionType::Jump);
 		} else if (inAir) {
 			airTime += a_delta;
+			if (!fallTracking) {
+				// Airborne without ever seeing the takeoff edge (game load,
+				// teleport, first frame in the air): start measuring from here.
+				fallPeakZ = playerZ;
+				fallTracking = true;
+			} else {
+				fallPeakZ = std::max(fallPeakZ, playerZ);
+			}
 		} else if (wasInAir && landingCooldown <= 0.0f) {
+			const float fallHeight = fallTracking ? std::max(fallPeakZ - playerZ, 0.0f) : 0.0f;
+			fallTracking = false;
+
+			// Fire the shake first: it owns its own thresholds and returns the
+			// 0..1 height factor, which the Land impulse can optionally reuse.
+			bool shakeFired = false;
+			const float heightFactor = StartLandingShake(fallHeight, airTime, shakeFired);
+
 			float landScale = 1.0f;
-			if (settings->scaleJumpByAirTime) {
+			if (settings->landingShake.applyToLandImpulse) {
+				// Height-driven impulse: same base/air-time knobs, but the ramp
+				// comes from how far the player actually dropped.
+				landScale = heightFactor > 0.0f
+					? settings->landBaseScale + settings->landAirTimeScale * heightFactor
+					: 0.0f;
+			} else if (settings->scaleJumpByAirTime) {
 				if (airTime < settings->jumpMinAirTime) {
 					landScale = 0.0f;
 				} else {
@@ -1020,6 +1270,8 @@ namespace CameraSettle
 			}
 			if (landScale > 0.0f) {
 				ApplyImpulse(jumpSpring, jumpBlend, settings->GetActionSettings(ActionType::Land, weaponDrawn), globalMult * landScale, settings, ActionType::Land);
+			}
+			if (landScale > 0.0f || shakeFired) {
 				landingCooldown = 0.15f;
 			}
 		}
@@ -1534,6 +1786,14 @@ namespace CameraSettle
 			}
 		}
 
+		// ---- Landing shake ----
+		// Decaying rattle fired on touchdown and scaled by fall height (see
+		// StartLandingShake). Runs after the springs so it layers on top of the
+		// Land impulse rather than replacing it, and carries its own ADS/scoped/
+		// sneak scaling instead of going through the ADS dampening categories --
+		// a hard landing should still register when aiming, just less.
+		UpdateLandingShake(a_delta, totalPos, totalRot, ads, scoped, wasSneaking);
+
 		// ---- Procedural ADS transition envelope ----
 		if (adsTransitionActive) {
 			adsTransitionTimer += a_delta;
@@ -2034,6 +2294,17 @@ namespace CameraSettle
 		needsAutoStop = false;
 		airTime = 0.0f;
 		landingCooldown = 0.0f;
+		fallPeakZ = 0.0f;
+		fallTracking = false;
+		lastFallHeight = 0.0f;
+		lastFallAirTime = 0.0f;
+		landingShakeTimer = 0.0f;
+		landingShakeDuration = 0.0f;
+		landingShakeStrength = 0.0f;
+		landingShakeEnvelope = 0.0f;
+		landingShakePhase = 0.0f;
+		landingShakePhaseOffset = 0.0f;
+		landingShakeJitter.fill(1.0f);
 		fireCooldown = 0.0f;
 		autoLoopTimer = 0.0f;
 		sustainedFireTime = 0.0f;
@@ -2111,6 +2382,10 @@ namespace CameraSettle
 		a_snapshot.automatic = lastWeaponAutomatic;
 		a_snapshot.sustainedFireSeconds = sustainedFireTime;
 		a_snapshot.fovOffset = lastAppliedFovOffset;
+		a_snapshot.lastFallHeight = lastFallHeight;
+		a_snapshot.lastFallAirTime = lastFallAirTime;
+		a_snapshot.landingShakeStrength = landingShakeStrength;
+		a_snapshot.landingShakeEnvelope = landingShakeEnvelope;
 		a_snapshot.positionOffset = debugPosition;
 		a_snapshot.rotationOffset = debugRotation;
 		a_snapshot.cameraNodePositionBefore = cameraNodePositionBefore;

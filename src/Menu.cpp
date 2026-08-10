@@ -18,6 +18,7 @@ namespace
 		static inline bool jumpExpanded{ false };
 		static inline bool settlingExpanded{ false };
 		static inline bool crouchSlideExpanded{ false };
+		static inline bool landingShakeExpanded{ false };
 		static inline bool idleNoiseExpanded{ false };
 		static inline bool fovPunchExpanded{ false };
 		static inline bool firearmExpanded{ false };
@@ -295,6 +296,148 @@ namespace
 			}
 		} else {
 			State::crouchSlideExpanded = false;
+		}
+	}
+
+	void DrawLandingShakeSettings()
+	{
+		auto* settings = Settings::GetSingleton();
+		auto& lsk = settings->landingShake;
+		if (ImGuiMCP::CollapsingHeader("Landing Shake", State::landingShakeExpanded ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+			State::landingShakeExpanded = true;
+			ImGuiMCP::TextWrapped("Decaying camera shake on touchdown, scaled by how far the player fell. "
+								  "Layers on top of the Land impulse (Action Settings > Land), which is unchanged.");
+			if (CheckboxWithTooltip("Enable Landing Shake", &lsk.enabled, "Master toggle for the fall-height landing shake.")) {
+				MarkSettingsChanged();
+			}
+			if (!lsk.enabled) {
+				ImGuiMCP::PushStyleVar(ImGuiStyleVar_Alpha, 0.5f);
+			}
+
+			ImGuiMCP::Separator();
+			ImGuiMCP::Text("Scaling by Fall:");
+			static const char* kScaleModeNames[] = {
+				"Fall Height (drop distance)",
+				"Air Time (seconds airborne)",
+				"Greater of Both"
+			};
+			if (ImGuiMCP::BeginCombo("Scale Source", kScaleModeNames[std::clamp(lsk.scaleMode, 0, 2)])) {
+				for (int i = 0; i < 3; ++i) {
+					const bool sel = (lsk.scaleMode == i);
+					if (ImGuiMCP::Selectable(kScaleModeNames[i], sel)) { lsk.scaleMode = i; MarkSettingsChanged(); }
+					if (sel) ImGuiMCP::SetItemDefaultFocus();
+				}
+				ImGuiMCP::EndCombo();
+			}
+			if (ImGuiMCP::IsItemHovered()) {
+				ImGuiMCP::SetTooltip("What drives the shake strength. Fall height is the drop from the highest\n"
+									 "point reached while airborne (a jump straight up measures only its apex).");
+			}
+			if (SliderFloatWithTooltip("Min Fall Height", &lsk.minHeight, 0.0f, 500.0f, "%.0f units",
+					"Drops shorter than this produce no shake. ~120 units = player height, ~200 = one storey.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Max Fall Height", &lsk.maxHeight, 50.0f, 2000.0f, "%.0f units",
+					"Drop at which the shake reaches full strength. Longer falls are capped here.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Min Air Time", &lsk.minAirTime, 0.0f, 2.0f, "%.2f sec",
+					"Air-time floor, used by the Air Time and Greater scale sources.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Max Air Time", &lsk.maxAirTime, 0.1f, 5.0f, "%.2f sec",
+					"Air time at which the shake reaches full strength.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Curve Exponent", &lsk.curveExponent, 0.1f, 5.0f, "%.2f",
+					"Shapes the ramp between min and max. 1 = linear, >1 = only big falls hit hard,\n"
+					"<1 = even short drops are noticeable.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Strength at Min", &lsk.minScale, 0.0f, 3.0f, "%.2f",
+					"Shake scale at the minimum threshold (the smallest landing that shakes at all).")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Strength at Max", &lsk.maxScale, 0.0f, 5.0f, "%.2f",
+					"Shake scale at (and beyond) the maximum threshold.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Intensity", &lsk.intensity, 0.0f, 5.0f, "%.2f",
+					"Master multiplier over all amplitudes below.")) MarkSettingsChanged();
+
+			ImGuiMCP::Separator();
+			ImGuiMCP::Text("Envelope:");
+			static const char* kDecayNames[] = { "Exponential (hard hit, trails off)", "Linear (constant fade)", "Smooth (ease-out)" };
+			if (ImGuiMCP::BeginCombo("Decay Curve", kDecayNames[std::clamp(lsk.decayCurve, 0, 2)])) {
+				for (int i = 0; i < 3; ++i) {
+					const bool sel = (lsk.decayCurve == i);
+					if (ImGuiMCP::Selectable(kDecayNames[i], sel)) { lsk.decayCurve = i; MarkSettingsChanged(); }
+					if (sel) ImGuiMCP::SetItemDefaultFocus();
+				}
+				ImGuiMCP::EndCombo();
+			}
+			if (SliderFloatWithTooltip("Duration", &lsk.duration, 0.05f, 3.0f, "%.2f sec",
+					"Shake length for a landing at the minimum threshold.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Duration Height Bonus", &lsk.durationHeightBonus, 0.0f, 3.0f, "%.2f sec",
+					"Extra length added at full fall height, so big falls rattle longer as well as harder.")) MarkSettingsChanged();
+			if (lsk.decayCurve == LandingShakeSettings::kExponential &&
+				SliderFloatWithTooltip("Decay Rate", &lsk.decayRate, 0.5f, 20.0f, "%.1f",
+					"Steepness of the exponential falloff. Higher = snappier, more front-loaded.")) MarkSettingsChanged();
+
+			ImGuiMCP::Separator();
+			ImGuiMCP::Text("Oscillation:");
+			static const char* kWaveNames[] = { "Sine (clean rumble)", "Rough (sine + noise)", "Noise (chaotic)" };
+			if (ImGuiMCP::BeginCombo("Waveform", kWaveNames[std::clamp(lsk.waveform, 0, 2)])) {
+				for (int i = 0; i < 3; ++i) {
+					const bool sel = (lsk.waveform == i);
+					if (ImGuiMCP::Selectable(kWaveNames[i], sel)) { lsk.waveform = i; MarkSettingsChanged(); }
+					if (sel) ImGuiMCP::SetItemDefaultFocus();
+				}
+				ImGuiMCP::EndCombo();
+			}
+			if (SliderFloatWithTooltip("Frequency", &lsk.frequency, 1.0f, 40.0f, "%.1f Hz",
+					"Shake speed. Higher = tighter rattle, lower = heavy lurch.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Frequency Falloff", &lsk.frequencyFalloff, 0.0f, 0.9f, "%.2f",
+					"Fraction of the speed shed over the shake's life. 0 = constant, 0.5 = ends at half speed.")) MarkSettingsChanged();
+			ImGuiMCP::Text("Position Amplitude (bone-local):");
+			if (SliderFloatWithTooltip("X (Left/Right)##landShakePos", &lsk.posAmpX, 0.0f, 1.0f, "%.3f", "Peak lateral displacement.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Y (Forward/Back)##landShakePos", &lsk.posAmpY, 0.0f, 1.0f, "%.3f", "Peak forward/back displacement.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Z (Up/Down)##landShakePos", &lsk.posAmpZ, 0.0f, 1.0f, "%.3f", "Peak vertical displacement — the main impact axis.")) MarkSettingsChanged();
+			ImGuiMCP::Text("Rotation Amplitude (degrees):");
+			if (SliderFloatWithTooltip("Pitch##landShakeRot", &lsk.rotAmpPitch, 0.0f, 10.0f, "%.2f", "Peak pitch wobble.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Roll##landShakeRot", &lsk.rotAmpRoll, 0.0f, 10.0f, "%.2f", "Peak roll wobble.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Yaw##landShakeRot", &lsk.rotAmpYaw, 0.0f, 10.0f, "%.2f", "Peak yaw wobble.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Randomization", &lsk.randomization, 0.0f, 1.0f, "%.2f",
+					"Per-landing scatter of phase and per-axis amplitude. 0 = every landing identical,\n"
+					"1 = heavily varied.")) MarkSettingsChanged();
+
+			ImGuiMCP::Separator();
+			ImGuiMCP::Text("Context Multipliers:");
+			if (SliderFloatWithTooltip("ADS Scale", &lsk.adsScale, 0.0f, 2.0f, "%.2fx", "Shake multiplier while aiming down sights.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Scoped Scale", &lsk.scopedScale, 0.0f, 2.0f, "%.2fx", "Extra multiplier on top of ADS Scale while scoped.")) MarkSettingsChanged();
+			if (SliderFloatWithTooltip("Sneak Scale", &lsk.sneakScale, 0.0f, 2.0f, "%.2fx", "Shake multiplier while crouched.")) MarkSettingsChanged();
+
+			ImGuiMCP::Separator();
+			if (CheckboxWithTooltip("FOV Punch on Landing", &lsk.fovPunchEnabled,
+					"Also fire a FOV punch on landing, scaled by the same fall-height factor.")) MarkSettingsChanged();
+			if (lsk.fovPunchEnabled &&
+				SliderFloatWithTooltip("FOV Punch Strength", &lsk.fovPunchStrength, 0.0f, 25.0f, "%.1f%%",
+					"Percent of current FOV to punch at full fall height. Uses the FOV Punch duration.")) MarkSettingsChanged();
+			if (CheckboxWithTooltip("Land Impulse Uses Fall Height", &lsk.applyToLandImpulse,
+					"Drive the existing Land spring impulse off fall height instead of the\n"
+					"Jump/Land section's air-time scaling. Off = stock behaviour.")) MarkSettingsChanged();
+
+			ImGuiMCP::Separator();
+			CameraSettle::DebugSnapshot snapshot;
+			CameraSettle::CameraSettleManager::GetSingleton()->FillDebugSnapshot(snapshot);
+			ImGuiMCP::Text("Last landing: %.0f units, %.2f sec airborne", snapshot.lastFallHeight, snapshot.lastFallAirTime);
+			ImGuiMCP::Text("Shake: strength %.2f, envelope %.2f", snapshot.landingShakeStrength, snapshot.landingShakeEnvelope);
+			if (ImGuiMCP::Button("Test: Min Height")) {
+				CameraSettle::CameraSettleManager::GetSingleton()->TestLandingShake(lsk.minHeight);
+			}
+			ImGuiMCP::SameLine();
+			if (ImGuiMCP::Button("Test: Half")) {
+				CameraSettle::CameraSettleManager::GetSingleton()->TestLandingShake((lsk.minHeight + lsk.maxHeight) * 0.5f);
+			}
+			ImGuiMCP::SameLine();
+			if (ImGuiMCP::Button("Test: Max Height")) {
+				CameraSettle::CameraSettleManager::GetSingleton()->TestLandingShake(lsk.maxHeight);
+			}
+			if (ImGuiMCP::IsItemHovered()) {
+				ImGuiMCP::SetTooltip("Fire the shake right now at the given fall height, without jumping.\nClose the menu to see it.");
+			}
+
+			if (!lsk.enabled) {
+				ImGuiMCP::PopStyleVar();
+			}
+		} else {
+			State::landingShakeExpanded = false;
 		}
 	}
 
@@ -793,6 +936,7 @@ namespace
 		DrawMovementSettings();
 		DrawJumpSettings();
 		DrawSettlingSettings();
+		DrawLandingShakeSettings();
 		DrawCrouchSlideSettings();
 		DrawIdleNoiseSettings();
 		DrawFovPunchSettings();

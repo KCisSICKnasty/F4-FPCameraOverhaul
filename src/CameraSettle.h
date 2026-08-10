@@ -91,6 +91,12 @@ namespace CameraSettle
 		bool automatic{ false };
 		float sustainedFireSeconds{ 0.0f };
 		float fovOffset{ 0.0f };
+		// Landing shake telemetry (drop distance of the last landing in game
+		// units, and the currently playing shake's remaining envelope 0..1).
+		float lastFallHeight{ 0.0f };
+		float lastFallAirTime{ 0.0f };
+		float landingShakeStrength{ 0.0f };
+		float landingShakeEnvelope{ 0.0f };
 		RE::NiPoint3 positionOffset{};
 		RE::NiPoint3 rotationOffset{};
 		RE::NiPoint3 cameraNodePositionBefore{};
@@ -115,6 +121,9 @@ namespace CameraSettle
 		void RegisterAnimEventSink();
 		void RegisterHitEventSink();
 		void FillDebugSnapshot(DebugSnapshot& a_snapshot) const;
+		// Fires the landing shake on demand for the given drop distance (units),
+		// so it can be tuned from the menu without hunting for a ledge.
+		void TestLandingShake(float a_fallHeight);
 
 		// Called from the player BSTEventSink ProcessEvent vtable hook.
 		void HandleAnimationEvent(
@@ -132,6 +141,14 @@ namespace CameraSettle
 		void ComputePendingOffset(RE::PlayerCamera* a_camera, float a_delta);
 		RE::NiNode* FindOrInsertCameraPivot(RE::PlayerCharacter* a_player);
 		void StartFovPunch(float a_strengthPercent);
+		// Fires the landing shake for a drop of a_fallHeight units / a_airTime
+		// seconds. Returns the 0..1 height factor it resolved, which the caller
+		// reuses to scale the Land impulse; a_outFired reports whether a shake
+		// actually started (it can be suppressed by thresholds or by being
+		// disabled while the factor is still meaningful).
+		float StartLandingShake(float a_fallHeight, float a_airTime, bool& a_outFired);
+		// Accumulates the current landing shake into the frame's camera offsets.
+		void UpdateLandingShake(float a_delta, RE::NiPoint3& a_pos, RE::NiPoint3& a_rot, bool a_ads, bool a_scoped, bool a_sneaking);
 		void UpdateFov(RE::PlayerCamera* a_camera, Settings* a_settings, float a_delta, bool a_sprinting);
 		void UpdateVignette(float a_delta, bool a_sneaking, bool a_ads);
 
@@ -181,6 +198,26 @@ namespace CameraSettle
 
 		float airTime{ 0.0f };
 		float landingCooldown{ 0.0f };
+		// ---- Landing shake ----
+		// Highest world Z reached during the current airborne stretch; the drop
+		// distance is this minus the Z at touchdown, so walking off a ledge and
+		// jumping straight up both measure what the player actually fell.
+		float fallPeakZ{ 0.0f };
+		bool fallTracking{ false };
+		float lastFallHeight{ 0.0f };
+		float lastFallAirTime{ 0.0f };
+		// Envelope timer, its total length, and the 0..1 height factor the shake
+		// was fired at (also the amplitude scale).
+		float landingShakeTimer{ 0.0f };
+		float landingShakeDuration{ 0.0f };
+		float landingShakeStrength{ 0.0f };
+		float landingShakeEnvelope{ 0.0f };
+		float landingShakePhase{ 0.0f };
+		// Per-landing randomization: noise stream seed plus amplitude jitter for
+		// the three position and three rotation axes, so no two landings repeat.
+		std::uint32_t landingShakeSeed{ 0 };
+		float landingShakePhaseOffset{ 0.0f };
+		std::array<float, 6> landingShakeJitter{ 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 		float fireCooldown{ 0.0f };
 		float autoLoopTimer{ 0.0f };
 		float sustainedFireTime{ 0.0f };

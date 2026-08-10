@@ -144,6 +144,49 @@ void CrouchSlideShakeSettings::Load(CSimpleIniA& a_ini)
 	blendOutTime = std::clamp(GetFloat(a_ini, section, "fBlendOutTime", blendOutTime), 0.01f, 2.0f);
 }
 
+void LandingShakeSettings::Load(CSimpleIniA& a_ini)
+{
+	constexpr auto section = "LandingShake";
+	enabled = a_ini.GetBoolValue(section, "bEnabled", enabled);
+
+	scaleMode = std::clamp(static_cast<int>(a_ini.GetLongValue(section, "iScaleMode", scaleMode)), 0, 2);
+	minHeight = std::clamp(GetFloat(a_ini, section, "fMinHeight", minHeight), 0.0f, 2000.0f);
+	maxHeight = std::clamp(GetFloat(a_ini, section, "fMaxHeight", maxHeight), 1.0f, 5000.0f);
+	minAirTime = std::clamp(GetFloat(a_ini, section, "fMinAirTime", minAirTime), 0.0f, 5.0f);
+	maxAirTime = std::clamp(GetFloat(a_ini, section, "fMaxAirTime", maxAirTime), 0.05f, 10.0f);
+	// A max at or below the min would make the normalization degenerate.
+	maxHeight = std::max(maxHeight, minHeight + 1.0f);
+	maxAirTime = std::max(maxAirTime, minAirTime + 0.05f);
+	curveExponent = std::clamp(GetFloat(a_ini, section, "fCurveExponent", curveExponent), 0.1f, 5.0f);
+	minScale = std::clamp(GetFloat(a_ini, section, "fMinScale", minScale), 0.0f, 3.0f);
+	maxScale = std::clamp(GetFloat(a_ini, section, "fMaxScale", maxScale), 0.0f, 5.0f);
+	intensity = std::clamp(GetFloat(a_ini, section, "fIntensity", intensity), 0.0f, 5.0f);
+
+	duration = std::clamp(GetFloat(a_ini, section, "fDuration", duration), 0.05f, 3.0f);
+	durationHeightBonus = std::clamp(GetFloat(a_ini, section, "fDurationHeightBonus", durationHeightBonus), 0.0f, 3.0f);
+	decayCurve = std::clamp(static_cast<int>(a_ini.GetLongValue(section, "iDecayCurve", decayCurve)), 0, 2);
+	decayRate = std::clamp(GetFloat(a_ini, section, "fDecayRate", decayRate), 0.5f, 20.0f);
+
+	waveform = std::clamp(static_cast<int>(a_ini.GetLongValue(section, "iWaveform", waveform)), 0, 2);
+	frequency = std::clamp(GetFloat(a_ini, section, "fFrequency", frequency), 1.0f, 40.0f);
+	frequencyFalloff = std::clamp(GetFloat(a_ini, section, "fFrequencyFalloff", frequencyFalloff), 0.0f, 0.9f);
+	posAmpX = std::clamp(GetFloat(a_ini, section, "fPosAmpX", posAmpX), 0.0f, 1.0f);
+	posAmpY = std::clamp(GetFloat(a_ini, section, "fPosAmpY", posAmpY), 0.0f, 1.0f);
+	posAmpZ = std::clamp(GetFloat(a_ini, section, "fPosAmpZ", posAmpZ), 0.0f, 1.0f);
+	rotAmpPitch = std::clamp(GetFloat(a_ini, section, "fRotAmpPitch", rotAmpPitch), 0.0f, 10.0f);
+	rotAmpRoll = std::clamp(GetFloat(a_ini, section, "fRotAmpRoll", rotAmpRoll), 0.0f, 10.0f);
+	rotAmpYaw = std::clamp(GetFloat(a_ini, section, "fRotAmpYaw", rotAmpYaw), 0.0f, 10.0f);
+	randomization = std::clamp(GetFloat(a_ini, section, "fRandomization", randomization), 0.0f, 1.0f);
+
+	adsScale = std::clamp(GetFloat(a_ini, section, "fADSScale", adsScale), 0.0f, 2.0f);
+	scopedScale = std::clamp(GetFloat(a_ini, section, "fScopedScale", scopedScale), 0.0f, 2.0f);
+	sneakScale = std::clamp(GetFloat(a_ini, section, "fSneakScale", sneakScale), 0.0f, 2.0f);
+
+	fovPunchEnabled = a_ini.GetBoolValue(section, "bFovPunchEnabled", fovPunchEnabled);
+	fovPunchStrength = std::clamp(GetFloat(a_ini, section, "fFovPunchStrength", fovPunchStrength), 0.0f, 25.0f);
+	applyToLandImpulse = a_ini.GetBoolValue(section, "bApplyToLandImpulse", applyToLandImpulse);
+}
+
 void FireSettings::Load(CSimpleIniA& a_ini)
 {
 	constexpr auto section = "Fire";
@@ -654,6 +697,7 @@ void Settings::Load()
 	adsDampening.Load(ini);
 	vignette.Load(ini);
 	crouchSlideShake.Load(ini);
+	landingShake.Load(ini);
 	LoadActionSet(ini, true);
 	LoadActionSet(ini, false);
 
@@ -789,6 +833,37 @@ void Settings::Save()
 	ini.SetDoubleValue("CrouchSlideShake", "fRotAmplitude", crouchSlideShake.rotAmplitude);
 	ini.SetDoubleValue("CrouchSlideShake", "fBlendInTime", crouchSlideShake.blendInTime);
 	ini.SetDoubleValue("CrouchSlideShake", "fBlendOutTime", crouchSlideShake.blendOutTime);
+
+	ini.SetBoolValue("LandingShake", "bEnabled", landingShake.enabled);
+	ini.SetLongValue("LandingShake", "iScaleMode", landingShake.scaleMode);
+	ini.SetDoubleValue("LandingShake", "fMinHeight", landingShake.minHeight);
+	ini.SetDoubleValue("LandingShake", "fMaxHeight", landingShake.maxHeight);
+	ini.SetDoubleValue("LandingShake", "fMinAirTime", landingShake.minAirTime);
+	ini.SetDoubleValue("LandingShake", "fMaxAirTime", landingShake.maxAirTime);
+	ini.SetDoubleValue("LandingShake", "fCurveExponent", landingShake.curveExponent);
+	ini.SetDoubleValue("LandingShake", "fMinScale", landingShake.minScale);
+	ini.SetDoubleValue("LandingShake", "fMaxScale", landingShake.maxScale);
+	ini.SetDoubleValue("LandingShake", "fIntensity", landingShake.intensity);
+	ini.SetDoubleValue("LandingShake", "fDuration", landingShake.duration);
+	ini.SetDoubleValue("LandingShake", "fDurationHeightBonus", landingShake.durationHeightBonus);
+	ini.SetLongValue("LandingShake", "iDecayCurve", landingShake.decayCurve);
+	ini.SetDoubleValue("LandingShake", "fDecayRate", landingShake.decayRate);
+	ini.SetLongValue("LandingShake", "iWaveform", landingShake.waveform);
+	ini.SetDoubleValue("LandingShake", "fFrequency", landingShake.frequency);
+	ini.SetDoubleValue("LandingShake", "fFrequencyFalloff", landingShake.frequencyFalloff);
+	ini.SetDoubleValue("LandingShake", "fPosAmpX", landingShake.posAmpX);
+	ini.SetDoubleValue("LandingShake", "fPosAmpY", landingShake.posAmpY);
+	ini.SetDoubleValue("LandingShake", "fPosAmpZ", landingShake.posAmpZ);
+	ini.SetDoubleValue("LandingShake", "fRotAmpPitch", landingShake.rotAmpPitch);
+	ini.SetDoubleValue("LandingShake", "fRotAmpRoll", landingShake.rotAmpRoll);
+	ini.SetDoubleValue("LandingShake", "fRotAmpYaw", landingShake.rotAmpYaw);
+	ini.SetDoubleValue("LandingShake", "fRandomization", landingShake.randomization);
+	ini.SetDoubleValue("LandingShake", "fADSScale", landingShake.adsScale);
+	ini.SetDoubleValue("LandingShake", "fScopedScale", landingShake.scopedScale);
+	ini.SetDoubleValue("LandingShake", "fSneakScale", landingShake.sneakScale);
+	ini.SetBoolValue("LandingShake", "bFovPunchEnabled", landingShake.fovPunchEnabled);
+	ini.SetDoubleValue("LandingShake", "fFovPunchStrength", landingShake.fovPunchStrength);
+	ini.SetBoolValue("LandingShake", "bApplyToLandImpulse", landingShake.applyToLandImpulse);
 
 	for (std::size_t i = 0; i < ACTION_NAMES.size(); ++i) {
 		const std::string drawnSection = std::string(ACTION_NAMES[i]) + "_Drawn";

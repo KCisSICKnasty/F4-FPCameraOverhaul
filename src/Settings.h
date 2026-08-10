@@ -156,6 +156,113 @@ struct CrouchSlideShakeSettings
 	void Load(CSimpleIniA& a_ini);
 };
 
+// Decaying camera shake fired the moment the player touches down, scaled by how
+// far they fell. This is separate from (and additive to) the Land spring impulse
+// so the two can be tuned independently: the impulse is the single "thump", this
+// is the rattle that follows it.
+//
+// Fall height is measured in game units (the player is ~120 units tall, so a
+// one-storey drop is roughly 200 units). The measured distance is the drop from
+// the highest point reached while airborne down to the point of landing, so a
+// jump straight up and back down measures only the jump apex.
+struct LandingShakeSettings
+{
+	// Where the strength curve reads its input.
+	enum ScaleMode : int
+	{
+		kFallHeight = 0,  // drop distance in units
+		kAirTime = 1,     // seconds spent airborne
+		kGreater = 2      // whichever of the two normalizes higher (default)
+	};
+
+	// Oscillation shape.
+	enum Waveform : int
+	{
+		kSine = 0,   // clean detuned sine rumble
+		kRough = 1,  // sine with value noise mixed in — gritty, less regular
+		kNoise = 2   // pure smooth value noise — chaotic, no visible period
+	};
+
+	// How the envelope falls off over the shake's lifetime.
+	enum DecayCurve : int
+	{
+		kExponential = 0,  // hard hit that trails off (uses decayRate)
+		kLinear = 1,       // constant fade
+		kSmooth = 2        // ease-out, holds strength slightly longer
+	};
+
+	bool enabled{ true };
+
+	// ---- Strength vs. fall distance ----
+	int scaleMode{ kGreater };
+	// Below minHeight nothing fires; at maxHeight and beyond the shake is at maxScale.
+	// The defaults sit low deliberately: 25 units is barely a curb and 170 is about
+	// one storey, so ordinary traversal registers instead of only dramatic falls.
+	float minHeight{ 25.0f };
+	float maxHeight{ 170.0f };
+	// Air-time thresholds, used by kAirTime / kGreater.
+	float minAirTime{ 0.30f };
+	float maxAirTime{ 0.80f };
+	// Shaping exponent on the normalized 0..1 height. 1 = linear, >1 makes only
+	// genuinely big falls hit hard, <1 makes even short drops noticeable.
+	float curveExponent{ 1.10f };
+	// Strength at the min threshold and at the max threshold.
+	float minScale{ 0.20f };
+	float maxScale{ 1.25f };
+	// Master amplitude multiplier over everything below.
+	float intensity{ 1.25f };
+
+	// ---- Envelope ----
+	// Shake length at the minimum threshold, plus how much more is added at full
+	// height (so big falls rattle longer as well as harder).
+	float duration{ 0.40f };
+	float durationHeightBonus{ 0.30f };
+	int decayCurve{ kExponential };
+	// Steepness of the exponential decay (higher = snappier). Unused by the other curves.
+	float decayRate{ 3.5f };
+
+	// ---- Oscillation ----
+	int waveform{ kSine };
+	// Base shake speed in cycles per second. The default is deliberately slow: at
+	// ~2 Hz the shake reads as the body absorbing the impact over one heavy dip
+	// rather than as a high-frequency rattle.
+	float frequency{ 2.2f };
+	// Fraction of the frequency shed over the shake's life (0 = constant speed,
+	// 0.5 = ends at half speed). A falling pitch reads as energy draining away.
+	float frequencyFalloff{ 0.05f };
+	// Peak positional displacement in camera-bone units (X = lateral, Y = forward, Z = vertical).
+	float posAmpX{ 0.05f };
+	float posAmpY{ 0.03f };
+	float posAmpZ{ 0.10f };
+	// Peak rotational wobble in degrees. Roll-dominant by default, with pitch off:
+	// the vertical drop is already carried by posAmpZ and the Land impulse, so
+	// adding pitch on top of it double-counts the same motion.
+	float rotAmpPitch{ 0.0f };
+	float rotAmpRoll{ 2.80f };
+	float rotAmpYaw{ 0.79f };
+	// Per-landing scatter of phase and per-axis amplitude, so repeated landings
+	// never play back identically. 0 = deterministic, 1 = heavily varied.
+	float randomization{ 0.20f };
+
+	// ---- Context scaling ----
+	float adsScale{ 0.55f };     // multiplier while aiming down sights
+	float scopedScale{ 0.35f };  // extra multiplier on top of adsScale while scoped
+	float sneakScale{ 0.80f };   // multiplier while crouched (softer landings)
+
+	// ---- Extras ----
+	// Fire a FOV punch on landing, scaled by the same height factor.
+	bool fovPunchEnabled{ true };
+	float fovPunchStrength{ 4.0f };  // percent of current FOV, at full height
+	// Drive the existing Land spring impulse off fall height instead of the
+	// Jump section's air-time scaling. On by default, so the Jump section's
+	// bScaleByAirTime / fMinAirTime / fMaxAirTimeScale no longer feed the Land
+	// impulse unless this is turned back off (fLandBaseScale and fLandAirTimeScale
+	// still apply — they are reused as the base and ramp of the height curve).
+	bool applyToLandImpulse{ true };
+
+	void Load(CSimpleIniA& a_ini);
+};
+
 struct FireSettings
 {
 	bool enabled{ true };
@@ -277,6 +384,7 @@ public:
 	ADSDampeningSettings adsDampening;
 	VignetteSettings vignette;
 	CrouchSlideShakeSettings crouchSlideShake;
+	LandingShakeSettings landingShake;
 
 private:
 	Settings();
