@@ -1,5 +1,5 @@
 -- Multi-runtime build: one DLL supports OG, NG, and AE.
-includes("lib/commonlibf4")
+includes("../DCCStudios__commonlibf4")
 
 set_project("FPCameraOverhaul")
 set_version("1.2.0")
